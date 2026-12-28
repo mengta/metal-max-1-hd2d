@@ -1,1 +1,28 @@
-__PLACEHOLDER__
+/* 沿用设定方案调色板：暗夜底 / 纸米文字 / 沙金锈褐暖调 / 钢青冷色点缀 */
+:root{
+  --bg:#1b1f20; --panel:#242a2b; --panel2:#2d3435; --line:#3d4647;
+  --text:#e8dcc4; --muted:#b3a88d; --accent:#e89a4a; --cold:#7fb7b8;
+  --sand:#c98d4b; --rust:#8a4b2e; --olive:#5e6b57; --steel:#3c4a52;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  display:flex;align-items:center;justify-content:center;flex-direction:column;
+  min-height:100%;padding:24px;
+}
+#stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+#game{
+  width:min(96vw, 768px);
+  aspect-ratio:16/9;
+  background:#111;
+  border:1px solid var(--line);
+  border-radius:12px;
+  box-shadow:0 12px 40px rgba(0,0,0,.55);
+  image-rendering:pixelated;
+  image-rendering:crisp-edges;
+}
+#hint{color:var(--muted);font-size:13px;letter-spacing:.5px}
+@media(max-width:640px){ #hint{font-size:11px;text-align:center} }
