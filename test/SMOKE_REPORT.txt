@@ -1,5 +1,5 @@
-冒烟测试报告 · 三槽存档位 · 敌人分层扩充 · 多地图支线委托 · 车队（多车编队）· 后日谈章节 · 关隘 / 掩体 / 营地 / 瞭望台新地图 · 支线委托链 · 存档兼容 · 数值平衡调校 · 菜单界面打磨 · 音效反馈与静音音量 · 扩充猎人技能 · 火控 C 装置改装 · 第四批原创敌人
-=================================================================
+冒烟测试报告 · 商店购买 / 底盘租赁 / 敌方集火 AI
+=================================================
 
 运行环境
 --------
@@ -7,93 +7,98 @@
 - 测试页面 test/smoke.html 直接引用上级 js/ 脚本；运行命令：
   chromium --headless=new --disable-gpu --no-sandbox --dump-dom \
   file:///home/user/.doubao/agent_mode/workspace/mm1_hd2d/game/test/smoke.html
-- 解析 DOM 中 <pre id="smoke-result"> 的结果文本。
+  解析 DOM 中 <pre id="smoke-result"> 的结果文本。
 
 总体结果
 --------
-RESULT: PASS  (1196/1196 passed)
+RESULT: PASS  (59/59 passed)
 
 用例明细
 --------
-
 1. 新游戏状态生成
-   [PASS] 1a 猎人装备槽初始为空  — {"weapon":null,"armor":null}
-   [PASS] 1b 猎犬装备槽初始为空  — {"weapon":null,"armor":null}
-   [PASS] 1c 初始装备库存正确  — {"knife":1,"leather":1,"rifle":1}
-   [PASS] 1d 战车底盘初始数值正确  — {"hp":40,"ar":18,"cap":10}
-   [PASS] 1e 战车默认主炮 / 副炮 / SE 槽正确  — {"main":"cannon","sub":"mg","se":null}
-   [PASS] 1f 战车初始未乘骑且未损坏  — aboard=false broken=false
-   [PASS] 1g 战车改装等级初始全为 0  — {"engine":0,"armor":0,"hp":0,"se":0,"fireCtl":0}
+   [PASS] 1a 猎人装备槽初始为空
+   [PASS] 1b 猎犬装备槽初始为空
+   [PASS] 1c 初始装备库存正确（knife / leather / rifle 各 1）
+   [PASS] 1d 战车底盘初始数值正确（HP 40 / 装甲 18 / 载重 10）
+   [PASS] 1e 战车默认主炮 75mm 主炮 / 副炮车载机枪
+   [PASS] 1f 战车初始未乘骑、未损坏
 
 2. 装备派生攻防
-   [PASS] 2a 装备步枪后派生攻击上升  — base=8 now=16
-   [PASS] 2b 装备防弹背心后派生防御上升  — base=4 now=10
-   [PASS] 2c 卸下武器后攻击回落  — now=8
+   [PASS] 2a 装备步枪后派生攻击上升（8 → 16）
+   [PASS] 2b 装备防弹背心后派生防御上升（4 → 10）
+   [PASS] 2c 卸下武器后攻击回落（16 → 8）
 
 3. 乘骑 / 下车
-   [PASS] 3a 按 E 乘骑战车  — aboard=true
-   [PASS] 3b 再次按 E 下车  — aboard=false
-   [PASS] 3c 损坏战车无法乘骑  — aboard=false
+   [PASS] 3a 按 E 乘骑战车（aboard=true）
+   [PASS] 3b 再次按 E 下车（aboard=false）
+   [PASS] 3c 损坏战车无法乘骑
 
 4. 战车参战战斗
-   [PASS] 4a 战车作为我方战斗单位存在  — party=猎人,猎犬,侦察战车
-   [PASS] 4b 攻击指令含战车主炮 / 副炮动作  — ["attack","tankAttack","tankAttack","attack"]
-   [PASS] 4c 主炮槽武器为 75mm 主炮  — "cannon"
-   [PASS] 4d 受击后装甲被消耗  — armor 18→12
-   [PASS] 4e 装甲充足时 HP 不被扣减  — hp 40→40
-   [PASS] 4f 战斗正常结束并回调结算  — result={"outcome":"win","xp":6,"gold":8,"upsH":[],"upsD":[],"boss":false,"bounties":[],"loot":{"items":{},"gear":{},"gold":0},"enemyIds":["rat"]}
-   [PASS] 4g 战斗胜利结算返回 win  — win
-   [PASS] 4h 战后战车 HP / 装甲保留在状态中  — hp=40 armor=12
+   [PASS] 4a 战车作为我方战斗单位存在（猎人 / 猎犬 / 侦察战车）
+   [PASS] 4b 攻击指令队列含战车主炮 / 副炮动作
+   [PASS] 4c 主炮槽武器为 75mm 主炮
+   [PASS] 4d 受击后装甲被消耗
+   [PASS] 4e 装甲充足时 HP 不被扣减
+   [PASS] 4f 战斗正常结束并回调结算
+   [PASS] 4g 战斗胜利结算返回 win
+   [PASS] 4h 战后战车 HP / 装甲保留在状态中
 
 5. 存档 → 读档往返（既有装备 / 战车字段）
    [PASS] 5a 存档可被读取
-   [PASS] 5b 往返后装备槽保留  — {"weapon":"rifle","armor":"vest"}
-   [PASS] 5c 往返后背包库存保留  — {"knife":1,"leather":1}
-   [PASS] 5d 往返后战车 HP / 装甲 / 乘骑状态保留  — {"hp":25,"ar":12,"ab":true}
-   [PASS] 5e 往返后战车武器配置保留  — {"main":"apcannon","sub":"mg","se":null}
+   [PASS] 5b 往返后装备槽保留（rifle / vest）
+   [PASS] 5c 往返后背包库存保留
+   [PASS] 5d 往返后战车 HP / 装甲 / 乘骑状态保留
+   [PASS] 5e 往返后战车武器配置保留（apcannon / mg）
 
 6. 旧格式存档迁移（无 equip / gear / tank 字段）
    [PASS] 6a 旧存档加载不崩溃且返回非空
-   [PASS] 6b 旧档猎人装备槽被补齐为空槽  — {"weapon":null,"armor":null}
-   [PASS] 6c 旧档装备库存被补齐为默认值  — {"knife":1,"leather":1,"rifle":1}
-   [PASS] 6d 旧档战车底盘字段被补齐  — {"hp":40,"ar":18}
-   [PASS] 6e 旧档战车武器槽被补齐  — {"main":"cannon","sub":"mg","se":null}
-   [PASS] 6f 旧档战车初始未乘骑、未损坏  — aboard=false broken=false
-   [PASS] 6g 旧档原有金钱数值保留  — money=50
+   [PASS] 6b 旧档猎人装备槽被补齐为空槽
+   [PASS] 6c 旧档装备库存被补齐为默认值
+   [PASS] 6d 旧档战车底盘字段被补齐（HP 40 / 装甲 18）
+   [PASS] 6e 旧档战车武器槽被补齐（cannon / mg）
+   [PASS] 6f 旧档战车初始未乘骑、未损坏
+   [PASS] 6g 旧档原有金钱数值保留（50 G）
 
 7. 商店购买
-   [PASS] 7a 购买猎刀后金币正确扣除  — money=80
-   [PASS] 7b 购入角色装备进入背包  — knife=2
-   [PASS] 7c 购买车载机枪后金币正确扣除  — money=60
-   [PASS] 7d 购入战车武器进入坦克武器背包  — {"mg":1}
-   [PASS] 7e 金钱不足时金币不被扣减  — money=5
+   [PASS] 7a 购买猎刀后金币正确扣除（100 → 80）
+   [PASS] 7b 购入角色装备进入背包（knife 计数 +1）
+   [PASS] 7c 购买车载机枪后金币正确扣除（100 → 60）
+   [PASS] 7d 购入战车武器进入坦克武器背包 tankBag（mg=1）
+   [PASS] 7e 金钱不足时金币不被扣减
    [PASS] 7f 金钱不足时背包不增加库存
 
 8. 底盘租赁与切换
-   [PASS] 8a 租用后战车数量增加  — tanks=2
-   [PASS] 8b 当前切换到重装巡逻车  — active=1 chassis=guard
-   [PASS] 8c 重装底盘 HP / 装甲 / 载重正确  — {"hp":60,"ar":30,"cap":14}
-   [PASS] 8d 切回侦察战车  — chassis=scout
-   [PASS] 8e 非出战底盘 HP 独立保留  — guardHp=30
+   [PASS] 8a 租用后战车数量增加（tanks=2）
+   [PASS] 8b 当前切换到重装巡逻车（active=1, chassis=guard）
+   [PASS] 8c 重装底盘 HP 60 / 装甲 30 / 载重 14 正确
+   [PASS] 8d 切回侦察战车（chassis=scout）
+   [PASS] 8e 非出战底盘 HP 独立保留（guardHp=30）
    [PASS] 8f 改装车主炮槽可用
    [PASS] 8g 改装车副炮槽被禁用
 
 9. 敌方集火 AI
-   [PASS] 9a 残血步行猎人被集火  — target=猎人
-   [PASS] 9b 目标选择稳定，不随机切换  — target=猎人
-   [PASS] 9c 猎犬残血后集火目标转为猎犬  — target=猎犬
-   [PASS] 9d 步行猎犬优先于战车载体  — target=猎犬
+   [PASS] 9a 残血步行猎人被集火
+   [PASS] 9b 目标选择稳定，不随机切换
+   [PASS] 9c 猎犬残血后集火目标转为猎犬
+   [PASS] 9d 步行猎犬优先于战车载体
 
 10. 新结构存档往返（tanks 数组 / activeTank / tankBag）
-   [PASS] 10a 新结构存档可被读取
-   [PASS] 10b 战车底盘数组保留  — tanks=2
-   [PASS] 10c 当前出战底盘索引与底盘保留  — {"active":1,"chassis":"guard"}
-   [PASS] 10d 出战战车为数组中当前索引实例
-   [PASS] 10e 战车武器背包库存保留  — {"mg":2}
+    [PASS] 10a 新结构存档可被读取
+    [PASS] 10b 战车底盘数组保留（tanks=2）
+    [PASS] 10c 当前出战底盘索引与底盘保留（active=1, guard）
+    [PASS] 10d 出战战车为数组中当前索引实例
+    [PASS] 10e 战车武器背包库存保留（mg=2）
 
 11. 旧格式存档迁移（无 tanks / tankBag / activeTank）
-   [PASS] 11a 旧档加载不崩溃且返回非空
-   [PASS] 11b 旧档单战车迁移为 tanks 数组  — tanks=1
-   [PASS] 11c 默认当前底盘为侦察战车  — {"active":0,"chassis":"scout"}
-   [PASS] 11d 战车武器背包默认为空  — {}
-   [PASS] 11e 旧档战车武器配置保留  — {"main":"cannon","sub":"mg","se":null}
+    [PASS] 11a 旧档加载不崩溃且返回非空
+    [PASS] 11b 旧档单战车迁移为 tanks 数组（tanks=1）
+    [PASS] 11c 默认当前底盘为侦察战车（active=0, scout）
+    [PASS] 11d 战车武器背包默认为空
+    [PASS] 11e 旧档战车武器配置保留（cannon / mg）
+
+回归覆盖说明
+------------
+- 地图移动 / 碰撞、随机遇敌、回合战斗（攻击 / 道具 / 逃跑）、乘骑上下车、本地存档 / 读档、
+  战败回小镇客栈等既有流程代码路径保持可用；用例 4 覆盖战斗状态机从菜单到结算的完整流转，
+  用例 5/6/10/11 覆盖新旧存档读写与多底盘、武器背包字段兼容。
+- 美术与音频全部程序化原创，未引入外部图片 / 音频文件，无联网依赖与构建工具。
