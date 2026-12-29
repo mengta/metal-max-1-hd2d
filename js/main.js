@@ -1,10 +1,10 @@
-/* main.js — 入口、标题/开场、输入分发、音效与主循环 */
+/* main.js — 入口、标题/开场、输入分发（键盘 / 鼠标 / 触屏指针）、音效与主循环 */
 (function (global) {
   'use strict';
 
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  const ctx = canvas ? canvas.getContext('2d') : null;
+  if (ctx) ctx.imageSmoothingEnabled = false;
 
   // 音效对象由独立的 js/sound.js 提供（global.Sound）；此处仅取用引用
   const Sound = global.Sound;
@@ -20,6 +20,39 @@
     titleButtons: [],
     slotButtons: []
   };
+
+  /* ---------- 指针坐标换算与点击命中（触屏 / 鼠标共用） ---------- */
+
+  // 纯换算：给定画布矩形 / 逻辑宽高 / 指针物理坐标，返回 384×216 逻辑坐标
+  function scalePoint(rect, width, height, clientX, clientY) {
+    const sx = width / Math.max(1, rect.width);
+    const sy = height / Math.max(1, rect.height);
+    return {
+      x: (clientX - rect.left) * sx,
+      y: (clientY - rect.top) * sy
+    };
+  }
+
+  // 内部逻辑分辨率固定 384×216；CSS 等比缩放后，按画布矩形把指针物理坐标换算回逻辑坐标
+  function logicalPoint(targetCanvas, clientX, clientY) {
+    const rect = targetCanvas.getBoundingClientRect();
+    return scalePoint(rect, targetCanvas.width, targetCanvas.height, clientX, clientY);
+  }
+
+  // 矩形命中测试；pad 为逻辑像素触控热区外扩，避免小屏点按偏空
+  function inRect(rect, x, y, pad) {
+    const p = (pad == null ? 0 : pad);
+    return x >= rect[0] - p && x <= rect[0] + rect[2] + p &&
+           y >= rect[1] - p && y <= rect[1] + rect[3] + p;
+  }
+
+  const Input = {
+    logicalPoint: logicalPoint,
+    scalePoint: scalePoint,
+    inRect: inRect,
+    TAP_PAD: 6
+  };
+  global.Input = Input;
 
   function startNew(slotIndex) {
     Main.state = global.SAVE.freshState();
@@ -79,7 +112,7 @@
     Main.scene = 'world';
   }
 
-  /* ---------- 输入 ---------- */
+  /* ---------- 输入：键盘分发（触屏方向 / 确认键复用同一套路径） ---------- */
 
   const titleChoices = function () {
     const arr = ["开始新的冒险"];
@@ -88,13 +121,7 @@
     return arr;
   };
 
-  document.addEventListener('keydown', function (e) {
-    Sound.ensure();
-    let code = e.code;
-    if (code === 'Space') code = ' ';
-    const key = code;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
-
+  function handleGameKey(key) {
     if (Main.scene === 'title') {
       const choices = titleChoices();
       if (key === 'ArrowUp' || key === 'KeyW') { Main.titleIndex = (Main.titleIndex + choices.length - 1) % choices.length; Sound.cursor(); }
@@ -121,6 +148,15 @@
     }
     if (global.Battle.active) { global.Battle.handleKey(key); return; }
     global.World.handleKey(key);
+  }
+
+  document.addEventListener('keydown', function (e) {
+    Sound.ensure();
+    let code = e.code;
+    if (code === 'Space') code = ' ';
+    const key = code;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    handleGameKey(key);
   });
 
   function pickTitle(label) {
@@ -132,15 +168,12 @@
   let helpOpen = false;
   function showHelp() { helpOpen = !helpOpen; }
 
-  canvas.addEventListener('click', function (e) {
-    Sound.ensure();
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-    const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  /* ---------- 指针点击（鼠标 click 与触屏 pointerdown 统一进入此函数） ---------- */
 
+  function handleTap(x, y) {
     if (Main.scene === 'title') {
       for (const b of Main.titleButtons) {
-        if (x >= b.rect[0] && x <= b.rect[0] + b.rect[2] && y >= b.rect[1] && y <= b.rect[1] + b.rect[3]) {
+        if (Input.inRect(b.rect, x, y, Input.TAP_PAD)) {
           pickTitle(b.label); return;
         }
       }
@@ -148,7 +181,7 @@
     }
     if (Main.scene === 'slots') {
       for (const b of Main.slotButtons) {
-        if (x >= b.rect[0] && x <= b.rect[0] + b.rect[2] && y >= b.rect[1] && y <= b.rect[1] + b.rect[3]) {
+        if (Input.inRect(b.rect, x, y, Input.TAP_PAD)) {
           Main.slotIndex = b.index; confirmSlotEntry(); return;
         }
       }
@@ -160,8 +193,119 @@
       return;
     }
     if (global.Battle.active) { global.Battle.click(x, y); return; }
+
+    const w = global.World;
+    // 世界地图点按：相邻格子触发行走（复用 World.handleKey 方向键路径，不另写碰撞逻辑）；
+    // 点按脚下格子等价确认（NPC / 车库 V / 商店 S）；其余情况交给既有 World.click 菜单命中
+    if (w.state && !w.dialog && !w.menuOpen && !w.garage.open && !w.shop.open) {
+      const tx = Math.floor(x / 16), ty = Math.floor(y / 16);
+      const dx = tx - w.x, dy = ty - w.y;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+        if (dx === 0 && dy === 0) { w.handleKey('Enter'); return; }
+        const dirKey = dx > 0 ? 'ArrowRight' : (dx < 0 ? 'ArrowLeft' : (dy > 0 ? 'ArrowDown' : 'ArrowUp'));
+        w.handleKey(dirKey);
+        return;
+      }
+    }
     global.World.click(x, y);
-  });
+  }
+
+  function onPointerTap(e) {
+    if (!canvas) return;
+    e.preventDefault();
+    Sound.ensure();
+    const p = logicalPoint(canvas, e.clientX, e.clientY);
+    handleTap(p.x, p.y);
+  }
+  // pointerdown 同时覆盖触屏、触控笔与鼠标；不再依赖 click，避免点按后二次触发
+  canvas.addEventListener('pointerdown', onPointerTap);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------- 触屏方向控制器（D-pad） ---------- */
+
+  function detectTouch() {
+    if (global.matchMedia && typeof global.matchMedia === 'function' && global.matchMedia('(pointer: coarse)').matches) return true;
+    if ('ontouchstart' in global) return true;
+    return !!(global.navigator && navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+  }
+
+  const Touch = {
+    held: { up: false, down: false, left: false, right: false },
+    dirKey: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+    visible: false,
+
+    init() {
+      let mode = 'auto';
+      try { mode = global.SAVE.getSettings().touch || 'auto'; } catch (err) { mode = 'auto'; }
+      this.visible = mode === 'on' || (mode === 'auto' && detectTouch());
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.toggle('touch', this.visible);
+      }
+      this.bindButtons();
+    },
+
+    bindButtons() {
+      if (typeof document === 'undefined') return;
+      const pad = document.getElementById('touch-pad');
+      if (!pad) return;
+      pad.querySelectorAll('[data-dir]').forEach(function (btn) {
+        const dir = btn.getAttribute('data-dir');
+        btn.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.press(dir);
+        }.bind(this));
+        const release = function (e) { e.preventDefault(); this.release(dir); }.bind(this);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('pointercancel', release);
+      }, this);
+      pad.querySelectorAll('[data-action]').forEach(function (btn) {
+        const action = btn.getAttribute('data-action');
+        btn.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.act(action);
+        }.bind(this));
+      }, this);
+    },
+
+    press(dir) {
+      if (!this.held[dir]) this.held[dir] = true;
+      // 首次按下立即走一次方向键路径；持续按住由 update() 每帧驱动
+      this.dispatchDir(this.dirKey[dir]);
+    },
+
+    release(dir) { this.held[dir] = false; },
+
+    releaseAll() {
+      Object.keys(this.held).forEach(function (d) { this.held[d] = false; }.bind(this));
+    },
+
+    currentDir() {
+      const order = ['right', 'down', 'left', 'up'];
+      for (let i = 0; i < order.length; i++) if (this.held[order[i]]) return order[i];
+      return null;
+    },
+
+    dispatchDir(key) {
+      if (global.Battle.active) global.Battle.handleKey(key);
+      else if (Main.scene === 'world' && global.World && global.World.state) global.World.handleKey(key);
+      else handleGameKey(key);
+    },
+
+    act(action) {
+      if (action === 'menu') handleGameKey('Escape');
+      else handleGameKey('Enter');
+    },
+
+    update() {
+      const dir = this.currentDir();
+      if (dir) this.dispatchDir(this.dirKey[dir]);
+    }
+  };
+  global.Touch = Touch;
+  global.Main = Main;
 
   /* ---------- 渲染 ---------- */
 
@@ -273,13 +417,17 @@
 
     if (global.Battle.active) global.Battle.update(dt);
     else if (Main.scene === 'world') global.World.update(dt);
+    // 触屏方向键持续驱动；走既有 World.handleKey / Battle.handleKey 路径
+    Touch.update();
 
-    ctx.clearRect(0, 0, 384, 216);
-    if (global.Battle.active) global.Battle.render(ctx);
-    else if (Main.scene === 'world') global.World.render(ctx);
-    else if (Main.scene === 'intro') renderIntro(ctx);
-    else if (Main.scene === 'slots') renderSlots(ctx);
-    else renderTitle(ctx);
+    if (ctx) {
+      ctx.clearRect(0, 0, 384, 216);
+      if (global.Battle.active) global.Battle.render(ctx);
+      else if (Main.scene === 'world') global.World.render(ctx);
+      else if (Main.scene === 'intro') renderIntro(ctx);
+      else if (Main.scene === 'slots') renderSlots(ctx);
+      else renderTitle(ctx);
+    }
 
     requestAnimationFrame(frame);
   }
@@ -296,6 +444,7 @@
     global.World.startBattle(['boss']);
   }
 
+  Touch.init();
   SPRITES.init();
   requestAnimationFrame(frame);
 })(window);
