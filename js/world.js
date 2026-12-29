@@ -927,7 +927,8 @@
       const g = World.garage;
       if (g.page === 'weapon') {
         const list = garageWeaponList();
-        list.forEach(function (e, i) {\n          const r = [112, 92 + i * 24, 160, 20];
+        list.forEach(function (e, i) {
+          const r = [112, 92 + i * 24, 160, 20];
           if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
             g.weaponIndex = i; garageSwapWeapon();
           }
@@ -936,7 +937,8 @@
       }
       if (g.page === 'chassis') {
         const list = garageChassisList();
-        list.forEach(function (e, i) {\n          const r = [112, 92 + i * 24, 160, 20];
+        list.forEach(function (e, i) {
+          const r = [112, 92 + i * 24, 160, 20];
           if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
             g.chassisIndex = i; garageChassisAction();
           }
