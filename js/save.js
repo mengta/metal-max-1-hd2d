@@ -9,8 +9,9 @@
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  // 音频偏好默认值；volume 为 0~1，muted 布尔；旧档 / 缺失字段一律补齐，已有值保留
-  const DEFAULT_SETTINGS = { muted: false, volume: 0.8 };
+  // 音频 / 界面偏好默认值；volume 为 0~1，muted 布尔；touch 为触屏方向键显隐（auto 自动检测 / on 强制显示 / off 强制隐藏）；旧档 / 缺失字段一律补齐，已有值保留
+  const TOUCH_MODES = ['auto', 'on', 'off'];
+  const DEFAULT_SETTINGS = { muted: false, volume: 0.8, touch: 'auto' };
 
   function normalizeSettings(input) {
     const out = clone(DEFAULT_SETTINGS);
@@ -19,6 +20,7 @@
       let v = Number(input.volume);
       if (!(v >= 0)) v = DEFAULT_SETTINGS.volume;
       out.volume = Math.max(0, Math.min(1, v));
+      out.touch = TOUCH_MODES.indexOf(input.touch) >= 0 ? input.touch : DEFAULT_SETTINGS.touch;
     }
     return out;
   }
@@ -46,7 +48,8 @@
     storyComplete: false,
     postStarted: false,
     wardenDefeated: false,
-    postComplete: false
+    postComplete: false,
+    warlordDefeated: false
   };
 
   // 生成一辆战车底盘实例；chassisId 缺失或非法时回落到侦察战车
@@ -55,8 +58,11 @@
     const def = DATA.tankDefs[chassisId] || DATA.tankDefs.scout;
     const id = DATA.tankDefs[chassisId] ? chassisId : 'scout';
     const weapons = { main: 'cannon', sub: def.slots.sub ? 'mg' : null, se: null };
+    const defaultPaint = (DATA.paints && DATA.paints[0]) ? DATA.paints[0].id : 'olive';
     const tank = {
       chassis: id,
+      name: def.name,
+      paint: defaultPaint,
       aboard: false,
       broken: false,
       hp: def.maxHp,
@@ -65,9 +71,12 @@
       maxArmor: def.maxArmor,
       capacity: def.capacity,
       weapons: weapons,
-      mods: { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0 }
+      mods: { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0, sensor: 0, seRack: 0 }
     };
     DATA.applyTankDerived(tank);
+    // 初始满弹；主炮 / SE 备弹挂在战车实例上，副炮机枪不耗弹；ammoId 记录备弹对应的武器 id
+    tank.ammo = DATA.tankAmmoFull(tank);
+    tank.ammoId = { main: tank.weapons.main, se: tank.weapons.se };
     return tank;
   }
 
@@ -92,8 +101,10 @@
       gear: clone(global.GAME_DATA.startGear),
       tanks: [t0],
       activeTank: 0,
+      formation: [0],           // 出战编队：战车索引数组；其余为后备车
       tank: t0,                 // 当前出战底盘（与 tanks[activeTank] 同一引用，便于战斗 / 世界代码直接读取）
       tankBag: {},              // 购入但尚未装车的战车武器 { weaponId: count }
+      bountyClaims: {},         // 赏金首奖励领取标记 { enemyId: true }；与 bounties 击败记录分离
       map: 'town',
       x: map.spawn.x,
       y: map.spawn.y,
@@ -114,7 +125,13 @@
     if (t.aboard === undefined) t.aboard = false;
     if (t.broken === undefined) t.broken = false;
 
-    // 改装等级补齐（旧档无 mods 字段 → 全部 0 级）
+    // 战车命名与涂装：缺失 / 非法回落底盘默认名与第一色板；名称截断到 12 字
+    if (typeof t.name !== 'string' || !t.name.trim()) t.name = def.name;
+    t.name = String(t.name).trim().slice(0, 12) || def.name;
+    const paintOk = DATA.paints && DATA.paints.some(function (p) { return p.id === t.paint; });
+    if (!paintOk) t.paint = (DATA.paints && DATA.paints[0]) ? DATA.paints[0].id : 'olive';
+
+    // 改装等级补齐（旧档无 mods 字段 → 全部 0 级；新改装条目 sensor / seRack 缺省 0）
     const mods = DATA.tankMods(t);
     t.mods = mods;
 
@@ -130,6 +147,9 @@
     if (t.weapons.main && !DATA.tankWeapons[t.weapons.main]) t.weapons.main = null;
     if (t.weapons.sub && !DATA.tankWeapons[t.weapons.sub]) t.weapons.sub = null;
     if (t.weapons.se && !DATA.tankWeapons[t.weapons.se]) t.weapons.se = null;
+
+    // 备弹补齐：旧档无 ammo 字段 → 满弹；换装后记录武器 id 不一致 → 按新武器默认备弹补满；其余钳制到上限
+    DATA.syncTankAmmo(t);
 
     // 派生上限（含改装加成）回填，并钳制当前 HP / 装甲
     DATA.applyTankDerived(t);
@@ -174,6 +194,15 @@
     s.tanks = s.tanks.map(normalizeTank);
     s.tank = s.tanks[s.activeTank];
 
+    // 出战编队：战车索引数组；旧档缺省只编入主战车；非法索引剔除，主战车必须保留，数量上限取 data.js 配置
+    const maxFormation = (global.GAME_DATA.maxFormation > 0) ? global.GAME_DATA.maxFormation : 2;
+    if (!Array.isArray(s.formation)) s.formation = [];
+    s.formation = s.formation.filter(function (i) {
+      return Number.isInteger(i) && i >= 0 && i < s.tanks.length;
+    });
+    if (s.formation.indexOf(s.activeTank) < 0) s.formation.unshift(s.activeTank);
+    s.formation = s.formation.slice(0, maxFormation);
+
     // 剧情标志：旧档缺失的 flag 补默认值，已有值保留
     if (!s.flags || typeof s.flags !== 'object') s.flags = {};
     Object.keys(DEFAULT_FLAGS).forEach(function (k) {
@@ -183,6 +212,12 @@
     if (!s.bounties || typeof s.bounties !== 'object') s.bounties = {};
     Object.keys(s.bounties).forEach(function (id) {
       if (!global.GAME_DATA.enemies[id] || !global.GAME_DATA.enemies[id].bounty) delete s.bounties[id];
+    });
+    // 赏金领取标记：缺省补齐；非法 / 未讨伐目标的领取记录剔除
+    if (!s.bountyClaims || typeof s.bountyClaims !== 'object') s.bountyClaims = {};
+    Object.keys(s.bountyClaims).forEach(function (id) {
+      if (!global.GAME_DATA.enemies[id] || !global.GAME_DATA.enemies[id].bounty || !s.bounties[id]) delete s.bountyClaims[id];
+      else s.bountyClaims[id] = true;
     });
 
     // 支线委托状态：旧档缺失则补齐全部支线的默认记录；已有记录保留并补齐缺省字段
@@ -206,6 +241,7 @@
 
     // 音频 / 界面偏好（旧档缺失则取全局默认；已有值保留并规范化）
     s.settings = normalizeSettings(s.settings);
+    return s;
   }
 
   /* ---------- 三槽存档内部辅助 ---------- */
@@ -290,6 +326,11 @@
   function writeSlot(i, state) {
     const copy = JSON.parse(JSON.stringify(state));
     delete copy.tank;
+    // 战斗运行时临时字段不落盘：SE 备弹次数、参战标记 / 战斗键 / 在战标记
+    (copy.tanks || []).forEach(function (t) {
+      if (!t) return;
+      delete t.seUses; delete t.isTank; delete t._battleKey; delete t._inBattle;
+    });
     const summary = deriveSummary(state);
     summary.updatedAt = Date.now();
     // meta 附带当前音频偏好快照，便于随存档查看；运行时偏好以全局设置键为准
