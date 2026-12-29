@@ -31,13 +31,22 @@
        target: member 步行队员 | tank 战车。heal 为 HP 恢复量；tankHp / armor 为战车修理量。
        price 为商店购入价；出售价由 sellDiscount 折扣统一计算（见 sellPriceOf）。 */
     items: {
-      heal:     { name: "急救包",     desc: "恢复单体 40 HP",          effect: "heal",        target: "member", heal: 40, price: 25, icon: "heal" },
-      bandage:  { name: "简易绷带",   desc: "恢复单体 18 HP",          effect: "heal",        target: "member", heal: 18, price: 10, icon: "heal" },
-      antidote: { name: "镇定药剂",   desc: "解除单体减防异常",        effect: "cure",        target: "member", price: 15, icon: "cure" },
-      repairKit:{ name: "战车修理包", desc: "恢复战车 30 点底盘 HP",  effect: "repair",      target: "tank",   tankHp: 30, price: 30, icon: "repair" },
-      armorKit: { name: "装甲补片包", desc: "恢复战车 20 点装甲片",    effect: "repairArmor", target: "tank",   armor: 20, price: 22, icon: "repair" }
+      heal:     { name: "急救包",     desc: "恢复单体 40 HP",          effect: "heal",        target: "member", heal: 40, price: 25, icon: "heal",    rarity: "common" },
+      bandage:  { name: "简易绷带",   desc: "恢复单体 18 HP",          effect: "heal",        target: "member", heal: 18, price: 10, icon: "heal",    rarity: "common" },
+      medPack:  { name: "战地医疗包", desc: "恢复单体 60 HP",          effect: "heal",        target: "member", heal: 60, price: 45, icon: "heal",    rarity: "fine" },
+      antidote: { name: "镇定药剂",   desc: "解除单体异常（中毒 / 麻痹 / 破损）", effect: "cure", target: "member", price: 15, icon: "cure",   rarity: "common" },
+      repairKit:{ name: "战车修理包", desc: "恢复战车 30 点底盘 HP",  effect: "repair",      target: "tank",   tankHp: 30, price: 30, icon: "repair", rarity: "common" },
+      armorKit: { name: "装甲补片包", desc: "恢复战车 20 点装甲片",    effect: "repairArmor", target: "tank",   armor: 20, price: 22, icon: "repair", rarity: "common" }
     },
     startItems: { heal: 3 },
+
+    /* ---------- 物品 / 装备稀有度层级（普通 / 优良 / 稀有） ----------
+       rarity 字段存于 gear / items 定义；缺失回落 common。名称与展示颜色集中本表，背包、商店、掉落结算与战斗反馈统一读取。 */
+    rarities: {
+      common: { name: "普通", color: "#b3a88d" },
+      fine:    { name: "优良", color: "#7fb7b8" },
+      rare:    { name: "稀有", color: "#e89a4a" }
+    },
 
     /* 商店出售折扣：出售价 = 购入价 × sellDiscount，向下取整（最低 0 G）；集中可调 */
     sellDiscount: 0.5,
@@ -53,7 +62,9 @@
       preciseShot: {
         id: "preciseShot", name: "精准射击", owner: "hunter",
         minLevel: 2, cooldown: 2, bonusAtk: 7, target: "enemy",
-        desc: "高威力精准射击，附加 7 点攻击；Lv.2 解锁，冷却 2 回合"
+        // 可选被动加成：达到解锁等级后永久生效（命中加成口径同装备攻击），不写入存档、由等级推导
+        passive: { bonusAtk: 1 },
+        desc: "高威力精准射击，附加 7 点攻击；Lv.2 解锁，冷却 2 回合；被动：攻击 +1"
       },
       sprayShot: {
         id: "sprayShot", name: "散射扫射", owner: "hunter",
@@ -67,25 +78,58 @@
       }
     },
 
+    /* ---------- 异常状态（战斗运行时临时，记录在 Battle.status，不写入存档）
+       poison 中毒：回合结束损失少量 HP；paralyze 麻痹：跳过当前回合行动；
+       defDown 破损：防御临时下降。turns 为默认持续回合数；数值集中本表可调。
+       状态只挂步行队员（猎人 / 猎犬），战车由装甲优先承伤，不附加状态。 */
+    statusEffects: {
+      poison:   { name: "中毒", turns: 2, hpPerTurn: 3, defDrop: 0 },
+      paralyze: { name: "麻痹", turns: 1, defDrop: 0 },
+      defDown:  { name: "破损", turns: 1, defDrop: 2, hpPerTurn: 0 }
+    },
+
+    /* 防御待命增益：防御指令减免伤害的同时，给存活队员挂一次性待命增益；
+       下一次普攻 / 主动技能结算时消耗，已存在增益不重复叠加。战斗临时状态（Battle.ready），不写入存档。
+       bonusAtk 附加攻击；bonusAcc 命中稳定值（折算为固定攻击）；bonusCrit 暴击率；critMult 暴击倍率。 */
+    defenseReady: { bonusAtk: 3, bonusAcc: 2, bonusCrit: 0.15, critMult: 1.5 },
+
+    /* 猎犬目标 AI 权重（集中本表可调）：coopWeight 与猎人当前目标同队补刀的加分；
+       lowHpWeight 按残余 HP 比例越低加分越高。猎犬始终普通攻击，不使用猎人技能。 */
+    dogAI: { coopWeight: 1.0, lowHpWeight: 1.0 },
+
     /* ---------- 敌方动作 ----------
-       kind: normal 普通攻击；strong 强攻（威力略高）；
-       status 可选：{ id, turns, kind: 'defDown' } 简单可测的减防异常（持续 turns 回合）。
-       weight 为 AI 选择该动作的相对权重。 */
+       kind: normal 普通攻击；strong 重击（威力略高 + 附加破损）；combo 连击（多段命中）；
+       disrupt 干扰喷吐（概率附加中毒）；shock 电击麻痹（概率附加麻痹）。
+       hits 为命中段数；bonusAtk 为每段附加攻击；weight 为 AI 选择相对权重；
+       status 可选：{ kind, chance, turns } 命中后按 chance 概率给步行目标附加对应异常。
+       特殊攻击一律复用既有 damage / damageTank 结算，不绕过装甲承伤、防御减免与集火目标选择。
+       enemyDef.actions 可限定该敌人可用的动作 kind 子集；缺省取 defaultEnemyActions。 */
+    defaultEnemyActions: ["normal", "strong", "combo"],
     enemyActions: {
-      normal: { kind: "normal", name: "扑击", bonusAtk: 0, weight: 3 },
-      strong: { kind: "strong", name: "重击", bonusAtk: 3, weight: 1 }
+      normal:  { kind: "normal",  name: "扑击",     bonusAtk: 0, weight: 3, hits: 1 },
+      strong:  { kind: "strong",  name: "重击",     bonusAtk: 3, weight: 1, hits: 1,
+        status: { kind: "defDown", chance: 1, turns: 1 } },
+      combo:   { kind: "combo",   name: "连击",     bonusAtk: 1, weight: 1, hits: 2 },
+      disrupt: { kind: "disrupt", name: "酸液喷吐", bonusAtk: 0, weight: 1, hits: 1,
+        status: { kind: "poison", chance: 0.3, turns: 2 } },
+      shock:   { kind: "shock",   name: "电击麻痹", bonusAtk: 1, weight: 1, hits: 1,
+        status: { kind: "paralyze", chance: 0.5, turns: 1 } }
     },
 
     /* ---------- 装备系统 ----------
        kind: weapon 武器（加攻击） / armor 防具（加防御）
        库存存于 state.gear = { gearId: count }；成员装备槽存于 state.hunter.equip / dog.equip */
     gear: {
-      knife:   { kind: "weapon", name: "猎刀",     atk: 3,  def: 0,  price: 20,  desc: "轻便的近战猎刀",         icon: "knife" },
-      pipe:    { kind: "weapon", name: "铁管",     atk: 5,  def: 0,  price: 45,  desc: "一头敲扁的旧铁管",         icon: "pipe" },
-      rifle:   { kind: "weapon", name: "改装步枪", atk: 8,  def: 0,  price: 120, desc: "废土拼装的连发步枪",       icon: "rifle" },
-      leather: { kind: "armor",  name: "皮甲",     atk: 0,  def: 3,  price: 25,  desc: "厚皮革缝制的护甲",         icon: "leather" },
-      vest:    { kind: "armor",  name: "防弹背心", atk: 0,  def: 6,  price: 80,  desc: "旧时代防破片背心",         icon: "vest" },
-      comp:    { kind: "armor",  name: "复合装甲", atk: 0,  def: 10, price: 160, desc: "夹层复合装甲板",           icon: "comp" }
+      knife:     { kind: "weapon", name: "猎刀",       atk: 3,  def: 0,  price: 20,  desc: "轻便的近战猎刀",         icon: "knife",   rarity: "common" },
+      pipe:      { kind: "weapon", name: "铁管",       atk: 5,  def: 0,  price: 45,  desc: "一头敲扁的旧铁管",       icon: "pipe",    rarity: "common" },
+      rifle:     { kind: "weapon", name: "改装步枪",   atk: 8,  def: 0,  price: 120, desc: "废土拼装的连发步枪",     icon: "rifle",   rarity: "fine" },
+      scrapGun:  { kind: "weapon", name: "废土霰弹枪", atk: 11, def: 0,  price: 220, desc: "近距散射的拼装霰弹枪",   icon: "rifle",   rarity: "fine" },
+      plasmaGun: { kind: "weapon", name: "等离子步枪", atk: 15, def: 0,  price: 360, desc: "旧时代能量武器，后期装备", icon: "rifle",  rarity: "rare" },
+      leather:   { kind: "armor",  name: "皮甲",       atk: 0,  def: 3,  price: 25,  desc: "厚皮革缝制的护甲",         icon: "leather", rarity: "common" },
+      vest:      { kind: "armor",  name: "防弹背心",   atk: 0,  def: 6,  price: 80,  desc: "旧时代防破片背心",         icon: "vest",    rarity: "fine" },
+      chainMail: { kind: "armor",  name: "链甲外套",   atk: 0,  def: 8,  price: 130, desc: "拼接链环缝制的中期护甲", icon: "leather", rarity: "fine" },
+      comp:      { kind: "armor",  name: "复合装甲",   atk: 0,  def: 10, price: 160, desc: "夹层复合装甲板",         icon: "comp",    rarity: "rare" },
+      riotPlate: { kind: "armor",  name: "防爆重装板",   atk: 0,  def: 13, price: 260, desc: "厚装甲板后期防护装备",   icon: "comp",    rarity: "rare" }
     },
     startGear: { knife: 1, leather: 1, rifle: 1 },
 
@@ -110,11 +154,13 @@
         desc: "拼凑改装底盘，只有主炮槽，没有副炮位置"
       }
     },
+    /* ammo：主炮 / SE 武器的默认备弹（战斗内每次攻击消耗一发）；副炮机枪为连发武器，不消耗弹药。
+       备弹数量挂在战车实例上（tank.ammo.main / tank.ammo.se），随存档往返；车库补给后恢复到武器默认备弹。 */
     tankWeapons: {
-      cannon:   { slot: "main", name: "75mm 主炮",   atk: 12, weight: 5, price: 90,  desc: "标准车载主炮，威力可观" },
+      cannon:   { slot: "main", name: "75mm 主炮",   atk: 12, weight: 5, price: 90,  ammo: 12, desc: "标准车载主炮，威力可观" },
       mg:       { slot: "sub",  name: "车载机枪",    atk: 5,  weight: 2, price: 40,  desc: "连发机关枪，追加扫射" },
-      apcannon: { slot: "main", name: "穿甲炮",      atk: 15, weight: 7, price: 150, desc: "高威力穿甲主炮，重量较大" },
-      seMissile:{ slot: "se",   name: "追踪导弹舱",  atk: 20, weight: 6, price: 220, desc: "SE 特殊武器，追踪高爆导弹" }
+      apcannon: { slot: "main", name: "穿甲炮",      atk: 15, weight: 7, price: 150, ammo: 10, desc: "高威力穿甲主炮，重量较大" },
+      seMissile:{ slot: "se",   name: "追踪导弹舱",  atk: 20, weight: 6, price: 220, ammo: 6,  desc: "SE 特殊武器，追踪高爆导弹" }
     },
 
     /* ---------- 战车改装升级 ----------
@@ -126,14 +172,29 @@
       armor:  { name: "装甲片强化",   max: 3, per: { armor: 6 },  costs: [50, 100, 180], desc: "提升装甲片上限，每级 +6" },
       hp:     { name: "底盘耐久强化", max: 3, per: { hp: 10 },    costs: [50, 100, 180], desc: "提升战车 HP 上限，每级 +10" },
       se:     { name: "SE 武器槽扩展", max: 1, per: {},           costs: [150],          desc: "解锁 SE 特殊武器槽位" },
-      fireCtl:{ name: "火控 C 装置", max: 3, per: { acc: 1, crit: 2, dodge: 1 }, costs: [80, 150, 230], desc: "每级 +1 命中、+2 暴击、+1 闪避" }
+      fireCtl:{ name: "火控 C 装置", max: 3, per: { acc: 1, crit: 2, dodge: 1 }, costs: [80, 150, 230], desc: "每级 +1 命中、+2 暴击、+1 闪避" },
+      sensor: { name: "C 装置二级套件", max: 2, per: { acc: 1, crit: 1, dodge: 1 }, costs: [120, 200], desc: "每级 +1 命中、+1 暴击、+1 闪避" },
+      seRack: { name: "SE 备弹舱",    max: 2, per: { seUses: 2 }, costs: [100, 160],        desc: "每级 SE 武器 +2 次战斗可用次数" }
     },
+
+    /* 出战编队上限：最多 maxFormation 辆战车进入战斗，其余为后备车，不参战、独立保留状态。 */
+    maxFormation: 2,
+    /* SE 武器战斗内基础可用次数；备弹舱改装按 per.seUses 追加。次数为战斗运行时状态，战斗开始重置，不落盘。 */
+    seBaseUses: 1,
+
+    /* 战车涂装（原创色板）：tank.paint 存色板 id；缺失 / 非法时回落第一色。 */
+    paints: [
+      { id: "olive", name: "军绿", hex: "#5b6b4f" },
+      { id: "sand",  name: "沙黄", hex: "#8a7a52" },
+      { id: "rust",  name: "锈红", hex: "#7a4a3a" },
+      { id: "navy",  name: "铁蓝", hex: "#40526b" }
+    ],
 
     // 商店库存：character 武器/防具在背包 gear；tank 车载武器进坦克武器背包 tankBag；consumable 消耗品进 items
     shopStock: {
-      gear: ["knife", "pipe", "rifle", "leather", "vest", "comp"],
+      gear: ["knife", "pipe", "rifle", "scrapGun", "plasmaGun", "leather", "vest", "chainMail", "comp", "riotPlate"],
       tank: ["cannon", "mg", "apcannon", "seMissile"],
-      consumable: ["heal", "bandage", "antidote", "repairKit", "armorKit"]
+      consumable: ["bandage", "heal", "medPack", "antidote", "repairKit", "armorKit"]
     },
 
     /* 出售计价：kind ∈ item | gear | tank；返回单件出售金币（购入价 × 折扣，向下取整） */
@@ -145,8 +206,10 @@
       if (!def || !(def.price > 0)) return 0;
       return Math.floor(def.price * DATA.sellDiscount);
     },
-    // 车库修理基准费用：HP 缺失比例 / 装甲缺失比例分别计价
-    repairBase: { hp: 20, armor: 15 },
+    // 车库修理基准费用：HP 缺失比例 / 装甲缺失比例分别计价；brokenFee 为残骸整车回收修理的固定加价
+    repairBase: { hp: 20, armor: 15, brokenFee: 20 },
+    // 车库弹药补给固定费用：补满主炮 / SE 备弹，副炮机枪无需弹药
+    ammoRefillCost: 25,
 
     enemies: {
       rat:    { name: "废土野狼",   hp: 14, atk: 5, def: 1, xp: 6,  gold: 8,  sprite: "en_wolf",
@@ -225,6 +288,7 @@
           { type: "gold", amount: 10, rate: 0.30 }
         ] },
       scorpion:{ name: "废墟毒蝎",  hp: 27, atk: 8, def: 5, xp: 14, gold: 16, sprite: "en_beetle",
+        actions: ["normal", "strong", "combo", "disrupt"],
         drops: [
           { type: "gear", id: "pipe", amount: 1, rate: 0.12 },
           { type: "item", id: "bandage", amount: 1, rate: 0.20 }
@@ -241,6 +305,7 @@
           { type: "gold", amount: 6, rate: 0.28 }
         ] },
       viper:  { name: "沙环蛇",    hp: 19, atk: 7, def: 2, xp: 11, gold: 12, sprite: "en_lizard",
+        actions: ["normal", "strong", "combo", "disrupt"],
         drops: [
           { type: "gear", id: "leather", amount: 1, rate: 0.10 },
           { type: "item", id: "bandage", amount: 1, rate: 0.22 }
@@ -288,6 +353,7 @@
           { type: "item", id: "bandage", amount: 1, rate: 0.20 }
         ] },
       boss:   { name: "自律重炮机甲", hp: 55, atk: 11, def: 6, xp: 40, gold: 120, sprite: "en_boss", boss: true, bounty: true,
+        actions: ["normal", "strong", "combo"],
         /* Boss 赏金首：固定奖励（必定入账），不走概率掉落 */
         fixedReward: {
           gear: { rifle: 1 },
@@ -296,10 +362,20 @@
         } },
       /* 后日谈 Boss：掩体守卫机甲。赏金首 / Boss 标记，不进入任何随机普通池；固定奖励必定入账 */
       warden:{ name: "掩体守卫机甲", hp: 58, atk: 12, def: 7, xp: 45, gold: 140, sprite: "en_boss", boss: true, bounty: true,
+        actions: ["normal", "strong", "combo", "disrupt"],
         fixedReward: {
           gear: { vest: 1 },
           items: { heal: 2, armorKit: 1 },
           gold: 50
+        } },
+      /* 第三轮赏金首：废铁督军机甲（后日谈委托链末端）。Boss / 赏金首标记，不进入随机普通池；
+         固定奖励必定入账；强度台阶高于废矿坑道普通敌人，数值集中本表可调。 */
+      warlord:{ name: "废铁督军机甲", hp: 62, atk: 13, def: 8, xp: 52, gold: 165, sprite: "en_boss", boss: true, bounty: true,
+        actions: ["normal", "strong", "combo", "shock"],
+        fixedReward: {
+          gear: { comp: 1 },
+          items: { heal: 2, armorKit: 1 },
+          gold: 60
         } }
     },
 
@@ -310,7 +386,8 @@
       ruins:     ["crow", "scav", "beetle", "scorpion", "crab"],
       gate:      ["mole", "hornet", "viper", "jackal"],
       bunker:    ["sentry", "spider", "turret", "scorpion", "sentryDrone"],
-      watch:     ["hornet", "viper", "jackal", "stalker", "hawk"]
+      watch:     ["hornet", "viper", "jackal", "stalker", "hawk"],
+      mine:      ["spider", "scorpion", "cutter", "turret"]
     },
 
     encounterRate: 0.16, // 荒野每步随机遇敌概率
@@ -408,6 +485,18 @@
         map: "watch", x: 12, y: 9, requires: "side5_camp",
         desc: "肃清营地外围威胁后，向导请你登上风蚀瞭望台查看远方风沙线，抵达台顶后回报向导。",
         reward: { gold: 45, items: { armorKit: 1 }, gear: {} }
+      },
+      {
+        id: "side7_mine", title: "坑道虫兽肃清", talkNpc: "captain", type: "kill",
+        enemyId: "scorpion", needKills: 2,
+        desc: "边境堡垒外的废矿坑道里有毒蝎盘踞，阻断了旧矿道。去击败 2 只废墟毒蝎后回报堡垒队长。",
+        reward: { gold: 55, items: { armorKit: 1 }, gear: {} }
+      },
+      {
+        id: "side8_depth", title: "矿道深处探查", talkNpc: "minerGuide", type: "reach",
+        map: "mine", x: 12, y: 10, requires: "side7_mine",
+        desc: "肃清坑道虫兽后，矿道向导请你走到废矿坑道中段探查深处动静，抵达指定位置后回报向导。",
+        reward: { gold: 50, items: {}, gear: { leather: 1 } }
       }
     ],
 
@@ -568,8 +657,42 @@
         }
       },
       {
-        id: "scout", name: "斥候", tile: "C", x: 11, y: 9,
+        id: "captain", name: "堡垒队长", tile: "H", x: 2, y: 3,
         dialog: {
+          fresh: [
+            "堡垒队长：北边废矿坑道被废墟毒蝎占了，旧矿道一直通不到底。",
+            "帮我们清剿 2 只毒蝎，确保矿道安全后回来找我领赏金。"
+          ],
+          active: [
+            "堡垒队长：毒蝎还没清完吧？坑道里的甲壳很硬，小心它们的尾刺。"
+          ],
+          done: [
+            "堡垒队长：矿道这一段安全了，商队又能借用旧坑道通行。",
+            "这是约定好的赏金，拿去补给吧。"
+          ]
+        }
+      },
+      {
+        id: "minerGuide", name: "矿道向导", tile: "J", x: 11, y: 1,
+        dialog: {
+          locked: [
+            "矿道向导：先帮队长把坑道里的毒蝎肃清，虫兽不除，深处的情况没法探查。"
+          ],
+          fresh: [
+            "矿道向导：虫兽清完后，我需要有人走到坑道中段看看深处的机械动静。",
+            "抵达中段标记位置后回来告诉我，视线里有没有异常信号。"
+          ],
+          active: [
+            "矿道向导：坑道深处风大，抵达中段标记后就折返回来，别贸然深入。"
+          ],
+          done: [
+            "矿道向导：平安回来了就好，深处的动静我记下了。",
+            "这份探查报酬归你，后续有新发现再合作。"
+          ]
+        }
+      },
+      {
+        id: "scout", name: "斥候", tile: "C", x: 11, y: 9,        dialog: {
           early: [
             "斥候：我在等一线的讨伐消息，等这边的战事告一段落，再和你说新的发现。"
           ],
@@ -636,6 +759,33 @@
 
     /* ---------- 派生数值（战斗统一使用，避免裸基础攻防绕过装备加成） ---------- */
     // 成员最终攻击 = 基础 atk + 已装备武器 atk
+    /* 稀有度查询：kind ∈ item | gear | tank；def 缺失或非法稀有度回落 common */
+    rarityOf: function (kind, id) {
+      const def = kind === 'item' ? DATA.items[id] : (kind === 'gear' ? DATA.gear[id] : DATA.tankWeapons[id]);
+      const r = def && def.rarity;
+      return (DATA.rarities && DATA.rarities[r]) ? r : 'common';
+    },
+    rarityName: function (kind, id) { return DATA.rarities[DATA.rarityOf(kind, id)].name; },
+    rarityColor: function (kind, id) { return DATA.rarities[DATA.rarityOf(kind, id)].color; },
+
+    /* 技能解锁：等级前置由当前等级推导，不写入存档；passive 为可选被动加成，解锁后永久生效 */
+    skillUnlocked: function (skillId, level) {
+      const sk = DATA.skills[skillId];
+      return !!sk && level >= sk.minLevel;
+    },
+    skillPassive: function (level) {
+      const out = { bonusAtk: 0, crit: 0, dodge: 0 };
+      Object.keys(DATA.skills).forEach(function (id) {
+        const sk = DATA.skills[id];
+        if (sk && sk.passive && level >= sk.minLevel) {
+          out.bonusAtk += sk.passive.bonusAtk || 0;
+          out.crit += sk.passive.crit || 0;
+          out.dodge += sk.passive.dodge || 0;
+        }
+      });
+      return out;
+    },
+
     memberAtk: function (member) {
       let a = member.atk;
       if (member.equip && member.equip.weapon) {
@@ -672,9 +822,10 @@
         if (!unit || unit.isTank) return { ok: false, message: "没有可用的步行目标。" };
         const key = ctx.unitKey || unit.name;
         const st = ctx.status && ctx.status[key];
-        if (!st || !(st.defDown > 0)) return { ok: false, message: unit.name + " 没有需要解除的异常。" };
+        const active = st && (st.poison > 0 || st.paralyze > 0 || st.defDown > 0);
+        if (!active) return { ok: false, message: unit.name + " 没有需要解除的异常。" };
         delete ctx.status[key];
-        return { ok: true, message: unit.name + " 使用" + def.name + "，解除了减防异常。" };
+        return { ok: true, message: unit.name + " 使用" + def.name + "，解除了身上的异常状态。" };
       }
       if (def.effect === 'repair') {
         if (!unit || !(unit.isTank || ctx.asTank)) return { ok: false, message: "当前没有可修理的战车。" };
@@ -702,9 +853,9 @@
     /* ---------- 战车改装派生 ---------- */
     tankMods: function (tank) {
       if (!tank.mods || typeof tank.mods !== 'object') {
-        return { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0 };
+        return { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0, sensor: 0, seRack: 0 };
       }
-      const out = { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0 };
+      const out = { engine: 0, armor: 0, hp: 0, se: 0, fireCtl: 0, sensor: 0, seRack: 0 };
       Object.keys(out).forEach(function (k) {
         const v = tank.mods[k];
         out[k] = (typeof v === 'number' && v > 0) ? Math.floor(v) : 0;
@@ -726,11 +877,61 @@
       const lvl = DATA.tankMods(tank).engine;
       return def.capacity + lvl * DATA.tankUpgrades.engine.per.capacity;
     },
-    // 火控 C 装置派生：命中加成（acc）、暴击率加成（crit，百分点）、闪避加成（dodge）
+    // 火控 C 装置派生：命中加成（acc）、暴击率加成（crit，百分点）、闪避加成（dodge）；C 装置二级套件（sensor）叠加同口径加成
     tankFireCtl: function (tank) { return DATA.tankMods(tank).fireCtl; },
-    tankAccuracy: function (tank) { return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.acc; },
-    tankCritBonus: function (tank) { return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.crit; },
-    tankDodgeBonus: function (tank) { return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.dodge; },
+    tankSensor: function (tank) { return DATA.tankMods(tank).sensor; },
+    tankAccuracy: function (tank) {
+      return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.acc +
+        DATA.tankSensor(tank) * DATA.tankUpgrades.sensor.per.acc;
+    },
+    tankCritBonus: function (tank) {
+      return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.crit +
+        DATA.tankSensor(tank) * DATA.tankUpgrades.sensor.per.crit;
+    },
+    tankDodgeBonus: function (tank) {
+      return DATA.tankFireCtl(tank) * DATA.tankUpgrades.fireCtl.per.dodge +
+        DATA.tankSensor(tank) * DATA.tankUpgrades.sensor.per.dodge;
+    },
+    // SE 武器战斗内可用次数：基础次数 + 备弹舱改装追加；战斗运行时状态，战斗开始重置
+    tankSeUses: function (tank) {
+      return DATA.seBaseUses + DATA.tankMods(tank).seRack * DATA.tankUpgrades.seRack.per.seUses;
+    },
+    // 单件武器默认备弹；副炮机枪无 ammo 字段，返回 0（不耗弹）
+    weaponAmmoMax: function (weaponId) {
+      const def = DATA.tankWeapons[weaponId];
+      return (def && typeof def.ammo === 'number' && def.ammo > 0) ? Math.floor(def.ammo) : 0;
+    },
+    // 战车某槽位的备弹上限：取该槽武器定义的默认备弹；空槽 / 副炮返回 0
+    tankSlotAmmoMax: function (tank, slot) {
+      if (!tank || !tank.weapons) return 0;
+      return DATA.weaponAmmoMax(tank.weapons[slot]);
+    },
+    // 战车满弹备弹快照 { main, se }；副炮机枪不参与
+    tankAmmoFull: function (tank) {
+      return {
+        main: DATA.tankSlotAmmoMax(tank, 'main'),
+        se: DATA.tankSlotAmmoMax(tank, 'se')
+      };
+    },
+    // 战斗开始时核对备弹记录：槽位武器与记录 id 不一致（换装 / 旧档）→ 按新武器默认备弹补满；
+    // 同一武器的剩余备弹保持不变；备弹上限以内钳制。
+    syncTankAmmo: function (tank) {
+      if (!tank || !tank.weapons) return;
+      if (!tank.ammo || typeof tank.ammo !== 'object') tank.ammo = { main: 0, se: 0 };
+      if (!tank.ammoId || typeof tank.ammoId !== 'object') tank.ammoId = { main: null, se: null };
+      ['main', 'se'].forEach(function (slot) {
+        const wid = tank.weapons[slot];
+        const max = DATA.weaponAmmoMax(wid);
+        if (tank.ammoId[slot] !== wid) {
+          tank.ammo[slot] = max;
+          tank.ammoId[slot] = wid;
+          return;
+        }
+        const cur = tank.ammo[slot];
+        const num = (typeof cur === 'number' && cur >= 0 && Number.isFinite(cur)) ? Math.floor(cur) : max;
+        tank.ammo[slot] = Math.min(Math.max(0, num), max);
+      });
+    },
     // 战车当前槽位是否可用：原生槽位或已解锁的 SE 槽
     tankSlotOk: function (tank, slot) {
       if (slot === 'se') {
