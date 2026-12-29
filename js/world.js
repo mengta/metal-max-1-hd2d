@@ -14,36 +14,213 @@
     moveTimer: 0,
     dialog: null,          // { lines, idx, cb }
     menuOpen: false,
-    menuPage: 'main',       // main | status | equip | equipDetail | items
+    menuPage: 'main',       // main | status | equip | equipDetail | items | saveSlot
     menuIndex: 0,
+    menuItemIndex: 0,       // 道具页选中条目
     equipMemberIndex: 0,    // equip 页选中成员
     equipEntryIndex: 0,      // equipDetail 页选中条目
-    garage: { open: false, page: 'main', index: 0, weaponIndex: 0, chassisIndex: 0 },
-    shop: { open: false, page: 0, index: 0 },
+    slotMenuIndex: 0,       // 存档槽位页选中条目
+    settingsIndex: 0,        // 声音 / 音量设置页选中条目
+    currentSlot: 0,         // 运行时当前存档槽索引（不强制写入存档）
+    garage: { open: false, page: 'main', index: 0, weaponIndex: 0, chassisIndex: 0, modIndex: 0 },
+    shop: { open: false, mode: 'buy', page: 0, index: 0 }, // mode: buy 购买 | sell 出售
     innCooldown: false
   };
 
   const SOLID = { '#': 1, 'R': 1, 'T': 1, 'W': 1 };
 
-  const MAIN_MENU = ["状态", "装备", "道具", "存档", "返回"];
+  const MAIN_MENU = ["状态", "装备", "道具", "任务", "声音", "存档", "返回"];
   const EQUIP_MEMBERS = ["猎人", "猎犬", "返回"];
-  const GARAGE_MENU = ["修理战车", "更换武器", "底盘租赁", "离开车库"];
-  const SHOP_PAGES = ["武器 / 防具", "战车武器"];
+  const GARAGE_MENU = ["修理战车", "更换武器", "战车改装", "底盘租赁", "离开车库"];
+  const SHOP_PAGES = ["武器 / 防具", "战车武器", "消耗品"];
+  const SHOP_MODES = ["购买", "出售"];
+  // 音量档位：低 / 标准 / 高，对应 0~1 增益
+  const VOLUME_STEPS = [0.4, 0.7, 1.0];
+  const VOLUME_LABELS = ["低", "标准", "高"];
+
+  function uiSound(name) { if (global.Sound && global.Sound[name]) global.Sound[name](); }
+
+  function volumeLevel() {
+    const v = global.Sound ? global.Sound.volume : 0.7;
+    return v < 0.55 ? 0 : (v < 0.9 ? 1 : 2);
+  }
 
   function tileChar(x, y) { return global.MAPS.tileAt(World.map, x, y); }
   function isSolid(x, y) { return !!SOLID[tileChar(x, y)]; }
 
   function members() { return [World.state.hunter, World.state.dog]; }
   function gearDef(id) { return global.GAME_DATA.gear[id]; }
+  function truncateText(str, n) {
+    str = String(str == null ? '' : str);
+    return str.length > n ? str.slice(0, n - 1) + '…' : str;
+  }
+
+  /* ---------- 剧情 NPC 对话与任务结算 ---------- */
+
+  function npcAt(x, y) {
+    const ch = tileChar(x, y);
+    return global.GAME_DATA.npcs.find(function (n) { return n.tile === ch; }) || null;
+  }
+
+  function grantReward(st, reward) {
+    if (!reward) return;
+    if (reward.gold) st.hunter.money += reward.gold;
+    if (reward.items) {
+      Object.keys(reward.items).forEach(function (id) {
+        if (global.GAME_DATA.items[id]) st.items[id] = (st.items[id] || 0) + reward.items[id];
+      });
+    }
+    if (reward.gear) {
+      Object.keys(reward.gear).forEach(function (id) {
+        if (global.GAME_DATA.gear[id]) st.gear[id] = (st.gear[id] || 0) + reward.gear[id];
+      });
+    }
+  }
+
+  /* ---------- 支线委托 ---------- */
+
+  function sideRec(st, sq) {
+    if (!st.sideQuests) st.sideQuests = {};
+    let rec = st.sideQuests[sq.id];
+    if (!rec || typeof rec !== 'object') rec = { state: 'available', progress: 0, reached: false, claimed: false };
+    st.sideQuests[sq.id] = rec;
+    return rec;
+  }
+
+  // 战斗胜利后由 world 回调：击杀类支线按敌人 id 累加进度
+  function trackSideKill(st, enemyId) {
+    (global.GAME_DATA.sideQuests || []).forEach(function (sq) {
+      if (sq.type !== 'kill' || sq.enemyId !== enemyId) return;
+      const rec = sideRec(st, sq);
+      if (rec.state !== 'active') return;
+      rec.progress = Math.min((rec.progress || 0) + 1, sq.needKills);
+    });
+  }
+
+  function talkSideQuest(sq, npc) {
+    const st = World.state, DATA = global.GAME_DATA;
+    const rec = sideRec(st, sq);
+    let lines;
+    if (rec.state === 'available') {
+      // 委托链前置：requires 指定的支线未完成时只显示锁定提示，不接取
+      if (sq.requires) {
+        const pre = st.sideQuests && st.sideQuests[sq.requires];
+        if (!pre || pre.state !== 'done') {
+          lines = npc.dialog.locked || npc.dialog.fresh;
+          showDialog(lines);
+          return;
+        }
+      }
+      // 接取委托
+      rec.state = 'active';
+      rec.progress = 0;
+      lines = npc.dialog.fresh;
+    } else if (rec.state === 'done') {
+      lines = npc.dialog.done;
+    } else if (DATA.sideReady(st, sq)) {
+      // 条件达成 → 结算奖励，标记完成（仅结算一次）
+      rec.state = 'done';
+      rec.claimed = true;
+      grantReward(st, sq.reward);
+      lines = npc.dialog.done;
+    } else {
+      rec.progress = Math.min(DATA.sideProgress(st, sq), sq.needKills);
+      lines = npc.dialog.active;
+    }
+    showDialog(lines);
+    if (global.Sound) Sound.heal();
+  }
+
+  function talkElder() {
+    const st = World.state, DATA = global.GAME_DATA;
+    const npc = DATA.npcs.find(function (n) { return n.id === 'elder'; });
+    const stage = DATA.questStage(st);
+    let lines;
+    if (stage === 0) {
+      st.flags.metElder = true;
+      grantReward(st, DATA.quests[0].reward);
+      lines = npc.dialog[0];
+    } else if (stage === 1) {
+      const q2 = DATA.quests[1];
+      if (st.kills >= q2.needKills) {
+        st.flags.reportedCleared = true;
+        grantReward(st, q2.reward);
+        lines = npc.dialog['1_done'];
+      } else {
+        lines = npc.dialog[1];
+      }
+    } else if (stage === 2) {
+      lines = npc.dialog[2];
+    } else if (stage === 3) {
+      st.flags.storyComplete = true;
+      grantReward(st, DATA.quests[3].reward);
+      lines = npc.dialog[3];
+    } else {
+      lines = npc.dialog[4];
+    }
+    showDialog(lines);
+    if (global.Sound) Sound.heal();
+  }
+
+  function talkMechanic() {
+    const st = World.state, DATA = global.GAME_DATA;
+    const npc = DATA.npcs.find(function (n) { return n.id === 'mechanic'; });
+    const stage = Math.min(DATA.questStage(st), 4);
+    showDialog(npc.dialog[stage]);
+  }
+
+  // 后日谈斥候：阶段由 DATA.postStage 推导；不改动主线 questStage gating
+  function talkScout() {
+    const st = World.state, DATA = global.GAME_DATA;
+    const npc = DATA.npcs.find(function (n) { return n.id === 'scout'; });
+    const stage = DATA.postStage(st);
+    let lines;
+    if (stage === -1) {
+      lines = npc.dialog.early;
+    } else if (stage === 0) {
+      st.flags.postStarted = true;
+      grantReward(st, DATA.postQuests[0].reward);
+      lines = npc.dialog[0];
+    } else if (stage === 1) {
+      lines = npc.dialog[1];
+    } else if (stage === 2) {
+      st.flags.postComplete = true;
+      grantReward(st, DATA.postQuests[2].reward);
+      lines = npc.dialog[2];
+    } else {
+      lines = npc.dialog[3];
+    }
+    showDialog(lines);
+    if (global.Sound) Sound.heal();
+  }
+
+  function talkNpc(npc) {
+    const DATA = global.GAME_DATA;
+    if (npc.id === 'elder') { talkElder(); return; }
+    if (npc.id === 'mechanic') { talkMechanic(); return; }
+    if (npc.id === 'scout') { talkScout(); return; }
+    const sq = (DATA.sideQuests || []).find(function (q) { return q.talkNpc === npc.id; });
+    if (sq) talkSideQuest(sq, npc);
+  }
 
   function enter(state) {
     World.state = state;
+    World.currentSlot = (typeof state.currentSlot === 'number') ? state.currentSlot : 0;
     loadMap(state.map, state.x, state.y);
     World.dialog = null;
     World.menuOpen = false;
     World.garage.open = false;
     World.shop.open = false;
     World.active = true;
+  }
+
+  // 保存到指定槽位；记录运行时当前槽索引
+  function saveToSlot(slotIndex) {
+    const idx = (slotIndex === undefined) ? 0 : slotIndex;
+    World.state.currentSlot = idx;
+    World.currentSlot = idx;
+    const ok = global.SAVE.save(World.state, idx);
+    if (ok) uiSound('save'); else uiSound('error');
   }
 
   function loadMap(id, x, y) {
@@ -104,9 +281,13 @@
       return;
     }
 
-    // 工厂 Boss 触发
+    // 工厂 Boss 触发：需先完成荒野清剿回报（flag），击败后不再重复触发
     if (tileChar(World.x, World.y) === 'B' && !st.flags.bossDefeated) {
-      startBattle([ 'boss' ]);
+      if (!st.flags.reportedCleared) {
+        showDialog([ "工厂深处的机甲气息很强，先回小镇听完老猎人的指示再来。" ]);
+      } else {
+        startBattle([ 'boss' ]);
+      }
       return;
     }
 
@@ -116,6 +297,25 @@
       st.hunter.hp = st.hunter.maxHp;
       st.dog.hp = st.dog.maxHp;
       showDialog([ "在客栈休整完毕，HP 全部恢复。" ]);
+      return;
+    }
+
+    // 抵达类支线：走到指定地图坐标后置位 reached（仅进行中的支线，记录独立于主线与赏金）
+    const DATA = global.GAME_DATA;
+    (DATA.sideQuests || []).forEach(function (sq) {
+      if (sq.type !== 'reach') return;
+      const rec = sideRec(st, sq);
+      if (rec.state !== 'active') return;
+      if (st.map === sq.map && World.x === sq.x && World.y === sq.y) rec.reached = true;
+    });
+
+    // 后日谈 Boss 触发：地图位置（掩体 Z）+ flags（主线完成、后日谈已接取）+ 未击败守卫；条件不足只提示不开战
+    if (tileChar(World.x, World.y) === 'Z' && st.map === 'bunker') {
+      if (!(st.flags.storyComplete && st.flags.postStarted)) {
+        showDialog([ "掩体内厅的机械轰鸣不断，信号尚未调查清楚，先回小镇找斥候了解情况。" ]);
+      } else if (!st.flags.wardenDefeated) {
+        startBattle([ 'warden' ]);
+      }
       return;
     }
 
@@ -142,6 +342,14 @@
       World.active = true;
       showDialog([ "你在小镇的客栈醒来，装备遗失了些财物……" ]);
       return;
+    }
+    // 胜利后累计击杀类支线进度（只写支线记录，不影响主线 kills 判定与赏金记录）
+    if (result.outcome === 'win' && result.enemyIds) {
+      result.enemyIds.forEach(function (id) { trackSideKill(st, id); });
+    }
+    // 后日谈守卫机甲击败记录（独立 flags，不改动主线 bossDefeated 与赏金判定以外的字段）
+    if (result.outcome === 'win' && result.enemyIds && result.enemyIds.indexOf('warden') >= 0) {
+      st.flags.wardenDefeated = true;
     }
     if (result.outcome === 'win' && result.boss) {
       showDialog([ "自律重炮机甲沉默下来，废土的这一段暂时安全了。", "赏金与战利品已收入行囊。" ]);
@@ -185,6 +393,9 @@
       if (cur) {
         st.gear[cur] = (st.gear[cur] || 0) + 1;
         m.equip[entry.kind] = null;
+        uiSound('unequip');
+      } else {
+        uiSound('error');
       }
       return;
     }
@@ -195,6 +406,32 @@
     st.gear[entry.id] -= 1;
     if (st.gear[entry.id] <= 0) delete st.gear[entry.id];
     m.equip[slot] = entry.id;
+    uiSound('equip');
+  }
+
+  /* ---------- 战斗外道具使用 ---------- */
+
+  function outsideTarget(def) {
+    const st = World.state;
+    if (def.target === 'tank') return st.tank;
+    const walkers = [st.hunter, st.dog].filter(function (m) { return m.hp > 0; });
+    if (def.effect === 'cure') return walkers[0] || null;
+    return walkers.slice().sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; })[0] || null;
+  }
+
+  function useItemOutside(itemId) {
+    const st = World.state, DATA = global.GAME_DATA;
+    const def = DATA.items[itemId];
+    if (!def || !(st.items[itemId] > 0)) return;
+    const target = outsideTarget(def);
+    const unitKey = target === st.hunter ? 'hunter' : (target === st.dog ? 'dog' : 'tank');
+    const res = DATA.applyConsumable(st, itemId, target,
+      { status: null, unitKey: unitKey, asTank: def.target === 'tank' });
+    if (!res.ok) { showDialog([ res.message ]); uiSound('error'); return; }
+    st.items[itemId] -= 1;
+    if (st.items[itemId] <= 0) delete st.items[itemId];
+    showDialog([ res.message ]);
+    if (global.Sound) Sound.heal();
   }
 
   /* ---------- 车库 ---------- */
@@ -220,11 +457,13 @@
     const st = World.state, t = st.tank;
     if (t.hp >= t.maxHp && t.armor >= t.maxArmor) {
       showDialog([ "战车状态良好，无需修理。" ]);
+      uiSound('error');
       return;
     }
     const cost = repairCost();
     if (st.hunter.money < cost) {
       showDialog([ "金钱不足，无法支付修理费（需 " + cost + " G）。" ]);
+      uiSound('error');
       return;
     }
     st.hunter.money -= cost;
@@ -253,24 +492,30 @@
       const slot = entry.def.slot;
       t.weapons[slot] = null;
       st.tankBag[entry.id] = (st.tankBag[entry.id] || 0) + 1;
-      showDialog([ entry.def.name + " 已从" + (slot === 'main' ? '主炮' : '副炮') + "槽卸下，收入背包。" ]);
-      if (global.Sound) Sound.mount();
+      const slotNameOff = slot === 'main' ? '主炮' : (slot === 'se' ? 'SE 特殊武器' : '副炮');
+      showDialog([ entry.def.name + " 已从" + slotNameOff + "槽卸下，收入背包。" ]);
+      uiSound('unequip');
       return;
     }
     const DATA = global.GAME_DATA;
-    if (!DATA.chassisSlotOk(t.chassis, entry.def.slot)) {
-      showDialog([ "当前底盘没有" + (entry.def.slot === 'main' ? '主炮' : '副炮') + "槽，无法安装。" ]);
+    if (!DATA.tankSlotOk(t, entry.def.slot)) {
+      const slotName = entry.def.slot === 'main' ? '主炮' : (entry.def.slot === 'se' ? 'SE 特殊武器' : '副炮');
+      showDialog([ "当前底盘没有" + slotName + "槽，无法安装。" ]);
+      uiSound('error');
       return;
     }
     if (entry.bag <= 0) {
       showDialog([ "背包中没有 " + entry.def.name + "，可在城镇商店购买。" ]);
+      uiSound('error');
       return;
     }
+    const capacity = DATA.tankCapacity(t);
     const curId = t.weapons[entry.def.slot];
     const curWeight = curId ? DATA.tankWeapons[curId].weight : 0;
     const newLoad = DATA.tankLoad(t) - curWeight + entry.def.weight;
-    if (newLoad > t.capacity) {
-      showDialog([ "超重！当前载重 " + DATA.tankLoad(t) + "/" + t.capacity + "，换装后将达到 " + newLoad + "。" ]);
+    if (newLoad > capacity) {
+      showDialog([ "超重！当前载重 " + DATA.tankLoad(t) + "/" + capacity + "，换装后将达到 " + newLoad + "。" ]);
+      uiSound('error');
       return;
     }
     // 从背包取出；旧武器退回背包
@@ -278,8 +523,9 @@
     if (st.tankBag[entry.id] <= 0) delete st.tankBag[entry.id];
     if (curId) st.tankBag[curId] = (st.tankBag[curId] || 0) + 1;
     t.weapons[entry.def.slot] = entry.id;
-    showDialog([ entry.def.name + " 已安装到" + (entry.def.slot === 'main' ? '主炮' : '副炮') + "槽。" ]);
-    if (global.Sound) Sound.mount();
+    const slotNameOn = entry.def.slot === 'main' ? '主炮' : (entry.def.slot === 'se' ? 'SE 特殊武器' : '副炮');
+    showDialog([ entry.def.name + " 已安装到" + slotNameOn + "槽。" ]);
+    uiSound('equip');
   }
 
   /* ---------- 底盘租赁 ---------- */
@@ -298,7 +544,7 @@
     const list = garageChassisList();
     const entry = list[World.garage.chassisIndex];
     if (!entry) return;
-    if (entry.active) { showDialog([ "当前正在使用 " + entry.def.name + "。" ]); return; }
+    if (entry.active) { showDialog([ "当前正在使用 " + entry.def.name + "。" ]); uiSound('error'); return; }
     if (entry.rented) {
       st.activeTank = entry.index;
       st.tank = st.tanks[entry.index];
@@ -310,6 +556,7 @@
     const cost = entry.def.rent;
     if (st.hunter.money < cost) {
       showDialog([ "租金不足，租用 " + entry.def.name + " 需要 " + cost + " G。" ]);
+      uiSound('error');
       return;
     }
     st.hunter.money -= cost;
@@ -321,18 +568,98 @@
     if (global.Sound) Sound.mount();
   }
 
+  /* ---------- 战车改装 ---------- */
+
+  function garageModList() {
+    const DATA = global.GAME_DATA, t = World.state.tank;
+    return Object.keys(DATA.tankUpgrades).map(function (key) {
+      const def = DATA.tankUpgrades[key];
+      const level = DATA.tankMods(t)[key];
+      return { key: key, def: def, level: level, maxed: level >= def.max, cost: DATA.upgradeCost(t, key) };
+    });
+  }
+
+  function garageUpgrade() {
+    const st = World.state, DATA = global.GAME_DATA, t = st.tank;
+    const list = garageModList();
+    const entry = list[World.garage.modIndex];
+    if (!entry) return;
+    if (entry.maxed) {
+      showDialog([ entry.def.name + " 已达最高等级。" ]);
+      uiSound('error');
+      return;
+    }
+    const cost = entry.cost;
+    if (st.hunter.money < cost) {
+      showDialog([ "金钱不足，" + entry.def.name + " 需 " + cost + " G。" ]);
+      uiSound('error');
+      return;
+    }
+    st.hunter.money -= cost;
+    t.mods[entry.key] = (t.mods[entry.key] || 0) + 1;
+    DATA.applyTankDerived(t);
+    let bonusText = "";
+    if (entry.def.per && Object.keys(entry.def.per).length) {
+      bonusText = "（每级 +" + Object.keys(entry.def.per).map(function (k) { return entry.def.per[k]; }).join(" / ") + "）";
+    }
+    showDialog([ entry.def.name + " 提升至 " + t.mods[entry.key] + " 级" + bonusText + "（-" + cost + " G）。" ]);
+    if (global.Sound) Sound.mount();
+  }
+
   /* ---------- 商店 ---------- */
 
+  // 购买分类商品：0 武器防具 gear / 1 战车武器 tankBag / 2 消耗品 items
   function shopEntries() {
     const DATA = global.GAME_DATA;
     if (World.shop.page === 0) {
       return DATA.shopStock.gear.map(function (id) { return { kind: 'gear', id: id, def: DATA.gear[id] }; });
     }
-    return DATA.shopStock.tank.map(function (id) { return { kind: 'tank', id: id, def: DATA.tankWeapons[id] }; });
+    if (World.shop.page === 1) {
+      return DATA.shopStock.tank.map(function (id) { return { kind: 'tank', id: id, def: DATA.tankWeapons[id] }; });
+    }
+    return DATA.shopStock.consumable.map(function (id) { return { kind: 'item', id: id, def: DATA.items[id] }; });
+  }
+
+  // 车队 roster：返回 [{ tank, index, active, chassis }]，按出战索引排序；后备车独立保留 HP / 装甲 / 武器 / 改装
+  function garageRoster() {
+    const st = World.state;
+    return st.tanks.map(function (t, i) {
+      return { tank: t, index: i, active: st.activeTank === i, chassis: t.chassis };
+    });
+  }
+
+  // 判断某件装备是否已装备到队员身上（身上穿着的不可出售）
+  function gearEquipped(id) {
+    const st = World.state;
+    return st.hunter.equip.weapon === id || st.hunter.equip.armor === id ||
+      st.dog.equip.weapon === id || st.dog.equip.armor === id;
+  }
+
+  // 出售列表：背包消耗品 + 未装备角色装备 + 背包战车武器（已装车武器不在 tankBag 中，天然不可售）
+  function sellEntries() {
+    const st = World.state, DATA = global.GAME_DATA, list = [];
+    Object.keys(st.items).forEach(function (id) {
+      const def = DATA.items[id];
+      if (def && st.items[id] > 0) list.push({ kind: 'item', id: id, def: def, price: DATA.sellPriceOf('item', id) });
+    });
+    Object.keys(st.gear).forEach(function (id) {
+      const def = DATA.gear[id];
+      if (def && st.gear[id] > 0 && !gearEquipped(id)) {
+        list.push({ kind: 'gear', id: id, def: def, price: DATA.sellPriceOf('gear', id) });
+      }
+    });
+    Object.keys(st.tankBag).forEach(function (id) {
+      const def = DATA.tankWeapons[id];
+      if (def && st.tankBag[id] > 0) {
+        list.push({ kind: 'tank', id: id, def: def, price: DATA.sellPriceOf('tank', id) });
+      }
+    });
+    return list;
   }
 
   function openShop() {
     World.shop.open = true;
+    World.shop.mode = 'buy';
     World.shop.page = 0;
     World.shop.index = 0;
   }
@@ -341,18 +668,43 @@
   function buyEntry(entry) {
     const st = World.state;
     const price = entry.def.price;
+    if (!(price > 0)) { showDialog([ "该商品暂无售价。" ]); uiSound('error'); return; }
     if (st.hunter.money < price) {
       showDialog([ "金钱不足，购买 " + entry.def.name + " 需要 " + price + " G。" ]);
+      uiSound('error');
       return;
     }
     st.hunter.money -= price;
     if (entry.kind === 'gear') {
       st.gear[entry.id] = (st.gear[entry.id] || 0) + 1;
+    } else if (entry.kind === 'item') {
+      st.items[entry.id] = (st.items[entry.id] || 0) + 1;
     } else {
       st.tankBag[entry.id] = (st.tankBag[entry.id] || 0) + 1;
     }
     showDialog([ "购入 " + entry.def.name + "（-" + price + " G）。" ]);
-    if (global.Sound) Sound.heal();
+    uiSound('buy');
+  }
+
+  function sellEntry(entry) {
+    const st = World.state, DATA = global.GAME_DATA;
+    if (!entry) { showDialog([ "没有可出售的物品。" ]); uiSound('error'); return; }
+    // 二次保护：正在身上装备的武器 / 防具禁止出售
+    if (entry.kind === 'gear' && gearEquipped(entry.id)) {
+      showDialog([ entry.def.name + " 正在装备中，请先卸下再出售。" ]);
+      uiSound('error');
+      return;
+    }
+    const bag = entry.kind === 'item' ? st.items : (entry.kind === 'gear' ? st.gear : st.tankBag);
+    const count = bag[entry.id] || 0;
+    if (!(count > 0)) { showDialog([ "库存不足，无法出售 " + entry.def.name + "。" ]); uiSound('error'); return; }
+    const gold = entry.price;
+    bag[entry.id] -= 1;
+    if (bag[entry.id] <= 0) delete bag[entry.id];
+    st.hunter.money += gold;
+    // 出售只改背包库存与金币；不触碰 flags、bounties、kills 与战车 mods
+    showDialog([ "售出 " + entry.def.name + "（+" + gold + " G）。" ]);
+    uiSound('sell');
   }
 
   /* ---------- 输入 ---------- */
@@ -375,13 +727,27 @@
     else if (key === 'ArrowRight' || key === 'KeyD') tryMove(1, 0);
     else if (key === 'KeyE' || key === 'KeyF') toggleMount();
     else if (key === 'Enter' || key === ' ') {
-      const ch = tileChar(World.x, World.y);
-      if (ch === 'V') openGarage();
-      else if (ch === 'S') openShop();
+      const npc = npcAt(World.x, World.y);
+      if (npc) talkNpc(npc);
+      else {
+        const ch = tileChar(World.x, World.y);
+        if (ch === 'V') openGarage();
+        else if (ch === 'S') openShop();
+      }
     }
     else if (key === 'Escape' || key === 'KeyM') {
       World.menuOpen = true; World.menuPage = 'main'; World.menuIndex = 0;
     }
+  }
+
+  function settingsEntries() {
+    const muted = global.Sound ? global.Sound.muted : false;
+    const volLabel = VOLUME_LABELS[volumeLevel()];
+    return [
+      muted ? "声音：关（回车开启）" : "声音：开（回车关闭）",
+      "音量：" + volLabel + "（回车切换档位）",
+      "返回"
+    ];
   }
 
   function handleMenuKey(key) {
@@ -389,19 +755,20 @@
     if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
       const entries = equipEntries(m);
-      if (key === 'Escape') { World.menuPage = 'equip'; return; }
-      if (key === 'ArrowUp' || key === 'KeyW') World.equipEntryIndex = (World.equipEntryIndex + entries.length - 1) % entries.length;
-      else if (key === 'ArrowDown' || key === 'KeyS') World.equipEntryIndex = (World.equipEntryIndex + 1) % entries.length;
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'equip'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { World.equipEntryIndex = (World.equipEntryIndex + entries.length - 1) % entries.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { World.equipEntryIndex = (World.equipEntryIndex + 1) % entries.length; uiSound('cursor'); }
       else if (key === 'Enter' || key === ' ') { applyEquip(m, entries[World.equipEntryIndex]); }
       return;
     }
     if (World.menuPage === 'equip') {
-      if (key === 'Escape') { World.menuPage = 'main'; return; }
-      if (key === 'ArrowUp' || key === 'KeyW') World.menuIndex = (World.menuIndex + EQUIP_MEMBERS.length - 1) % EQUIP_MEMBERS.length;
-      else if (key === 'ArrowDown' || key === 'KeyS') World.menuIndex = (World.menuIndex + 1) % EQUIP_MEMBERS.length;
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { World.menuIndex = (World.menuIndex + EQUIP_MEMBERS.length - 1) % EQUIP_MEMBERS.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { World.menuIndex = (World.menuIndex + 1) % EQUIP_MEMBERS.length; uiSound('cursor'); }
       else if (key === 'Enter' || key === ' ') {
         const c = EQUIP_MEMBERS[World.menuIndex];
-        if (c === '返回') { World.menuPage = 'main'; return; }
+        if (c === '返回') { uiSound('cancel'); World.menuPage = 'main'; return; }
+        uiSound('confirm');
         World.equipMemberIndex = World.menuIndex === 0 ? 0 : 1;
         World.equipEntryIndex = 0;
         World.menuPage = 'equipDetail';
@@ -409,23 +776,69 @@
       return;
     }
 
-    if (World.menuPage === 'status' || World.menuPage === 'items') {
-      if (key === 'Escape' || key === 'Enter' || key === ' ') World.menuPage = 'main';
+    if (World.menuPage === 'items') {
+      const keys = Object.keys(World.state.items);
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
+      if (!keys.length) { if (key === 'Enter' || key === ' ') { uiSound('cancel'); World.menuPage = 'main'; } return; }
+      if (World.menuItemIndex >= keys.length) World.menuItemIndex = 0;
+      if (key === 'ArrowUp' || key === 'KeyW') { World.menuItemIndex = (World.menuItemIndex + keys.length - 1) % keys.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { World.menuItemIndex = (World.menuItemIndex + 1) % keys.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') { uiSound('confirm'); useItemOutside(keys[World.menuItemIndex]); }
       return;
     }
 
-    if (key === 'ArrowUp' || key === 'KeyW') World.menuIndex = (World.menuIndex + MAIN_MENU.length - 1) % MAIN_MENU.length;
-    else if (key === 'ArrowDown' || key === 'KeyS') World.menuIndex = (World.menuIndex + 1) % MAIN_MENU.length;
-    else if (key === 'Escape') { World.menuOpen = false; return; }
+    if (World.menuPage === 'status' || World.menuPage === 'quest') {
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; }
+      else if (key === 'Enter' || key === ' ') { uiSound('confirm'); World.menuPage = 'main'; }
+      return;
+    }
+
+    if (World.menuPage === 'settings') {
+      const entries = settingsEntries();
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { World.settingsIndex = (World.settingsIndex + entries.length - 1) % entries.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { World.settingsIndex = (World.settingsIndex + 1) % entries.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') {
+        if (World.settingsIndex === 0) {
+          global.Sound.toggleMuted();
+          uiSound('confirm');
+        } else if (World.settingsIndex === 1) {
+          const next = (volumeLevel() + 1) % VOLUME_STEPS.length;
+          global.Sound.setVolume(VOLUME_STEPS[next]);
+          uiSound('confirm');
+        } else { uiSound('cancel'); World.menuPage = 'main'; }
+      }
+      return;
+    }
+
+    if (World.menuPage === 'saveSlot') {
+      const summaries = global.SAVE.listSlots();
+      if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { World.slotMenuIndex = (World.slotMenuIndex + summaries.length - 1) % summaries.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { World.slotMenuIndex = (World.slotMenuIndex + 1) % summaries.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') {
+        const idx = World.slotMenuIndex;
+        const occupied = summaries[idx].occupied;
+        saveToSlot(idx);
+        showDialog([ occupied ? ("进度已覆盖保存到槽位 " + (idx + 1) + "。") : ("进度已保存到槽位 " + (idx + 1) + "。") ],
+          function () { World.menuOpen = false; });
+      }
+      return;
+    }
+
+    if (key === 'ArrowUp' || key === 'KeyW') { World.menuIndex = (World.menuIndex + MAIN_MENU.length - 1) % MAIN_MENU.length; uiSound('cursor'); }
+    else if (key === 'ArrowDown' || key === 'KeyS') { World.menuIndex = (World.menuIndex + 1) % MAIN_MENU.length; uiSound('cursor'); }
+    else if (key === 'Escape') { uiSound('cancel'); World.menuOpen = false; return; }
     else if (key === 'Enter' || key === ' ') {
       const c = MAIN_MENU[World.menuIndex];
+      uiSound('confirm');
       if (c === '状态') World.menuPage = 'status';
       else if (c === '装备') { World.menuPage = 'equip'; World.menuIndex = 0; World.equipEntryIndex = 0; }
-      else if (c === '道具') World.menuPage = 'items';
-      else if (c === '存档') {
-        global.SAVE.save(World.state);
-        showDialog([ "进度已保存到本地。" ], function () { World.menuOpen = false; });
-      } else World.menuOpen = false;
+      else if (c === '道具') { World.menuPage = 'items'; World.menuItemIndex = 0; }
+      else if (c === '任务') World.menuPage = 'quest';
+      else if (c === '声音') { World.menuPage = 'settings'; World.settingsIndex = 0; }
+      else if (c === '存档') { World.menuPage = 'saveSlot'; World.slotMenuIndex = World.currentSlot; }
+      else World.menuOpen = false;
     }
   }
 
@@ -433,27 +846,37 @@
     const g = World.garage;
     if (g.page === 'weapon') {
       const list = garageWeaponList();
-      if (key === 'Escape') { g.page = 'main'; return; }
-      if (key === 'ArrowUp' || key === 'KeyW') g.weaponIndex = (g.weaponIndex + list.length - 1) % list.length;
-      else if (key === 'ArrowDown' || key === 'KeyS') g.weaponIndex = (g.weaponIndex + 1) % list.length;
-      else if (key === 'Enter' || key === ' ') garageSwapWeapon();
+      if (key === 'Escape') { uiSound('cancel'); g.page = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { g.weaponIndex = (g.weaponIndex + list.length - 1) % list.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { g.weaponIndex = (g.weaponIndex + 1) % list.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') { uiSound('confirm'); garageSwapWeapon(); }
       return;
     }
     if (g.page === 'chassis') {
       const list = garageChassisList();
-      if (key === 'Escape') { g.page = 'main'; return; }
-      if (key === 'ArrowUp' || key === 'KeyW') g.chassisIndex = (g.chassisIndex + list.length - 1) % list.length;
-      else if (key === 'ArrowDown' || key === 'KeyS') g.chassisIndex = (g.chassisIndex + 1) % list.length;
-      else if (key === 'Enter' || key === ' ') garageChassisAction();
+      if (key === 'Escape') { uiSound('cancel'); g.page = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { g.chassisIndex = (g.chassisIndex + list.length - 1) % list.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { g.chassisIndex = (g.chassisIndex + 1) % list.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') { uiSound('confirm'); garageChassisAction(); }
       return;
     }
-    if (key === 'Escape') { closeGarage(); return; }
-    if (key === 'ArrowUp' || key === 'KeyW') g.index = (g.index + GARAGE_MENU.length - 1) % GARAGE_MENU.length;
-    else if (key === 'ArrowDown' || key === 'KeyS') g.index = (g.index + 1) % GARAGE_MENU.length;
+    if (g.page === 'mod') {
+      const list = garageModList();
+      if (key === 'Escape') { uiSound('cancel'); g.page = 'main'; return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { g.modIndex = (g.modIndex + list.length - 1) % list.length; uiSound('cursor'); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { g.modIndex = (g.modIndex + 1) % list.length; uiSound('cursor'); }
+      else if (key === 'Enter' || key === ' ') { uiSound('confirm'); garageUpgrade(); }
+      return;
+    }
+    if (key === 'Escape') { uiSound('cancel'); closeGarage(); return; }
+    if (key === 'ArrowUp' || key === 'KeyW') { g.index = (g.index + GARAGE_MENU.length - 1) % GARAGE_MENU.length; uiSound('cursor'); }
+    else if (key === 'ArrowDown' || key === 'KeyS') { g.index = (g.index + 1) % GARAGE_MENU.length; uiSound('cursor'); }
     else if (key === 'Enter' || key === ' ') {
       const c = GARAGE_MENU[g.index];
+      uiSound('confirm');
       if (c === '修理战车') garageRepair();
       else if (c === '更换武器') { g.page = 'weapon'; g.weaponIndex = 0; }
+      else if (c === '战车改装') { g.page = 'mod'; g.modIndex = 0; }
       else if (c === '底盘租赁') { g.page = 'chassis'; g.chassisIndex = 0; }
       else closeGarage();
     }
@@ -461,15 +884,26 @@
 
   function handleShopKey(key) {
     const sh = World.shop;
-    const list = shopEntries();
-    if (key === 'Escape') { closeShop(); return; }
-    if (key === 'ArrowLeft' || key === 'KeyA') { sh.page = (sh.page + SHOP_PAGES.length - 1) % SHOP_PAGES.length; sh.index = 0; return; }
-    if (key === 'ArrowRight' || key === 'KeyD') { sh.page = (sh.page + 1) % SHOP_PAGES.length; sh.index = 0; return; }
-    if (key === 'ArrowUp' || key === 'KeyW') sh.index = (sh.index + list.length - 1) % list.length;
-    else if (key === 'ArrowDown' || key === 'KeyS') sh.index = (sh.index + 1) % list.length;
+    if (key === 'Escape') { uiSound('cancel'); closeShop(); return; }
+    // Tab / C 切换购买与出售模式
+    if (key === 'Tab' || key === 'KeyC') {
+      sh.mode = sh.mode === 'buy' ? 'sell' : 'buy';
+      sh.index = 0;
+      uiSound('confirm');
+      return;
+    }
+    const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
+    if (sh.mode === 'buy') {
+      if (key === 'ArrowLeft' || key === 'KeyA') { sh.page = (sh.page + SHOP_PAGES.length - 1) % SHOP_PAGES.length; sh.index = 0; uiSound('cursor'); return; }
+      if (key === 'ArrowRight' || key === 'KeyD') { sh.page = (sh.page + 1) % SHOP_PAGES.length; sh.index = 0; uiSound('cursor'); return; }
+    }
+    if (!list.length) { sh.index = 0; return; }
+    if (key === 'ArrowUp' || key === 'KeyW') { sh.index = (sh.index + list.length - 1) % list.length; uiSound('cursor'); }
+    else if (key === 'ArrowDown' || key === 'KeyS') { sh.index = (sh.index + 1) % list.length; uiSound('cursor'); }
     else if (key === 'Enter' || key === ' ') {
       const entry = list[sh.index];
-      if (entry) buyEntry(entry);
+      uiSound('confirm');
+      if (sh.mode === 'buy') buyEntry(entry); else sellEntry(entry);
     }
   }
 
@@ -478,11 +912,12 @@
 
     if (World.shop.open) {
       const sh = World.shop;
-      const list = shopEntries();
+      const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
       list.forEach(function (e, i) {
         const r = [112, 92 + i * 22, 160, 18];
         if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
-          sh.index = i; buyEntry(e);
+          sh.index = i;
+          if (sh.mode === 'buy') buyEntry(e); else sellEntry(e);
         }
       });
       return;
@@ -492,8 +927,7 @@
       const g = World.garage;
       if (g.page === 'weapon') {
         const list = garageWeaponList();
-        list.forEach(function (e, i) {
-          const r = [112, 92 + i * 24, 160, 20];
+        list.forEach(function (e, i) {\n          const r = [112, 92 + i * 24, 160, 20];
           if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
             g.weaponIndex = i; garageSwapWeapon();
           }
@@ -502,20 +936,30 @@
       }
       if (g.page === 'chassis') {
         const list = garageChassisList();
-        list.forEach(function (e, i) {
-          const r = [112, 92 + i * 24, 160, 20];
+        list.forEach(function (e, i) {\n          const r = [112, 92 + i * 24, 160, 20];
           if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
             g.chassisIndex = i; garageChassisAction();
           }
         });
         return;
       }
+      if (g.page === 'mod') {
+        const list = garageModList();
+        list.forEach(function (e, i) {
+          const r = [112, 92 + i * 24, 160, 20];
+          if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
+            g.modIndex = i; garageUpgrade();
+          }
+        });
+        return;
+      }
       GARAGE_MENU.forEach(function (label, i) {
-        const r = [112, 92 + i * 26, 160, 22];
+        const r = [112, 114 + i * 18, 160, 16];
         if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
           g.index = i;
           if (label === '修理战车') garageRepair();
           else if (label === '更换武器') { g.page = 'weapon'; g.weaponIndex = 0; }
+          else if (label === '战车改装') { g.page = 'mod'; g.modIndex = 0; }
           else if (label === '底盘租赁') { g.page = 'chassis'; g.chassisIndex = 0; }
           else closeGarage();
         }
@@ -524,6 +968,37 @@
     }
 
     if (!World.menuOpen) return;
+
+    if (World.menuPage === 'settings') {
+      const entries = settingsEntries();
+      entries.forEach(function (label, i) {
+        const r = [112, 92 + i * 26, 160, 22];
+        if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
+          World.settingsIndex = i;
+          if (i === 0) { global.Sound.toggleMuted(); uiSound('confirm'); }
+          else if (i === 1) {
+            const next = (volumeLevel() + 1) % VOLUME_STEPS.length;
+            global.Sound.setVolume(VOLUME_STEPS[next]);
+            uiSound('confirm');
+          } else { uiSound('cancel'); World.menuPage = 'main'; }
+        }
+      });
+      return;
+    }
+
+    if (World.menuPage === 'saveSlot') {
+      const summaries = global.SAVE.listSlots();
+      summaries.forEach(function (s, i) {
+        const r = [112, 96 + i * 20, 160, 18];
+        if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
+          World.slotMenuIndex = i;
+          saveToSlot(i);
+          showDialog([ s.occupied ? ("进度已覆盖保存到槽位 " + (i + 1) + "。") : ("进度已保存到槽位 " + (i + 1) + "。") ],
+            function () { World.menuOpen = false; });
+        }
+      });
+      return;
+    }
 
     if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
@@ -552,13 +1027,14 @@
       const r = [112, 80 + i * 26, 160, 22];
       if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
         World.menuIndex = i;
+        uiSound('confirm');
         if (label === '状态') World.menuPage = 'status';
         else if (label === '装备') { World.menuPage = 'equip'; World.menuIndex = 0; World.equipEntryIndex = 0; }
-        else if (label === '道具') World.menuPage = 'items';
-        else if (label === '存档') {
-          global.SAVE.save(World.state);
-          showDialog([ "进度已保存到本地。" ], function () { World.menuOpen = false; });
-        } else World.menuOpen = false;
+        else if (label === '道具') { World.menuPage = 'items'; World.menuItemIndex = 0; }
+        else if (label === '任务') World.menuPage = 'quest';
+        else if (label === '声音') { World.menuPage = 'settings'; World.settingsIndex = 0; }
+        else if (label === '存档') { World.menuPage = 'saveSlot'; World.slotMenuIndex = World.currentSlot; }
+        else World.menuOpen = false;
       }
     });
   }
@@ -578,14 +1054,17 @@
   const TILE_STYLE = {
     town: {
       '.': '#b38a5a', 'o': '#a87f50', 'i': '#7fb7b8', '#': '#3d3423',
-      'R': '#5e554a', 'T': '#6b5a3a', 'G': '#8a4b2e', 'V': '#5a7a7c', 'S': '#8a6b3a'
+      'R': '#5e554a', 'T': '#6b5a3a', 'G': '#8a4b2e', 'V': '#5a7a7c', 'S': '#8a6b3a',
+      'E': '#8a6b3a', 'K': '#5e6b57', 'P': '#6b5a8a', 'Q': '#8a6b57', 'C': '#8a6b57',
+      'A': '#6b5a8a', 'M': '#5e6b57'
     },
     wild: {
       'g': '#5e6b57', 's': '#c98d4b', '.': '#6b5a3a', 'R': '#4a453c',
-      'T': '#5a4630', 'D': '#3c4a52', '#': '#2b2620'
+      'T': '#5a4630', 'D': '#3c4a52', '#': '#2b2620',
+      'N': '#6b5a8a', 'L': '#8a6b57', 'X': '#7fb7b8', 'Z': '#8a4b2e'
     },
     dungeon: {
-      'F': '#2d3435', 'W': '#1b1f20', 'B': '#8a4b2e', 'X': '#7fb7b8', '#': '#171b1c'
+      'F': '#2d3435', 'W': '#1b1f20', 'B': '#8a4b2e', 'X': '#7fb7b8', '#': '#171b1c', 'Z': '#8a4b2e'
     }
   };
 
@@ -634,6 +1113,12 @@
           ctx.fillStyle = '#1b1f20';
           ctx.fillText('S', rx * TILE + 6, ry * TILE + 12);
         }
+        if (ch === 'E' || ch === 'K' || ch === 'P' || ch === 'Q' || ch === 'N' || ch === 'L' || ch === 'C' || ch === 'A' || ch === 'M') {
+          ctx.fillStyle = 'rgba(232,154,74,.35)';
+          ctx.fillRect(rx * TILE + 3, ry * TILE + 3, 10, 10);
+          ctx.fillStyle = '#1b1f20';
+          ctx.fillText(ch, rx * TILE + 5, ry * TILE + 12);
+        }
       }
     }
 
@@ -656,6 +1141,14 @@
     ctx.fillRect(8, 8, 120, 18);
     ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     ctx.fillText(World.map.name, 16, 21);
+    // 当前任务标题
+    const activeQuest = global.GAME_DATA.currentQuest(st);
+    if (activeQuest) {
+      ctx.fillStyle = 'rgba(27,31,32,.8)';
+      ctx.fillRect(8, 28, 150, 14);
+      ctx.fillStyle = '#b3a88d';
+      ctx.fillText(activeQuest.title, 16, 38);
+    }
 
     renderHud(ctx);
     if (World.shop.open) renderShop(ctx);
@@ -688,6 +1181,17 @@
     ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, w, h);
   }
 
+  // 统一菜单条目行：选中项沙金实底 + 深色文字；禁用 / 不可用条目降低对比度；其余面板底 + 米白文字
+  function menuRow(ctx, r, sel, label, disabled) {
+    ctx.fillStyle = sel ? '#c98d4b' : (disabled ? 'rgba(45,52,53,.5)' : '#2d3435');
+    ctx.fillRect(r[0], r[1], r[2], r[3]);
+    ctx.strokeStyle = '#3d4647';
+    ctx.strokeRect(r[0], r[1], r[2], r[3]);
+    ctx.fillStyle = sel ? '#1b1f20' : (disabled ? '#7d7563' : '#e8dcc4');
+    ctx.font = '10px sans-serif';
+    ctx.fillText(label, r[0] + 10, r[1] + 14);
+  }
+
   function renderMenu(ctx) {
     panel(ctx, 96, 56, 192, 172);
     ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
@@ -696,11 +1200,7 @@
     if (World.menuPage === 'main') {
       MAIN_MENU.forEach(function (label, i) {
         const r = [112, 80 + i * 26, 160, 22];
-        const sel = i === World.menuIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        ctx.fillText(label, r[0] + 10, r[1] + 15);
+        menuRow(ctx, r, i === World.menuIndex, label, false);
       });
     } else if (World.menuPage === 'status') {
       const st = World.state;
@@ -708,6 +1208,36 @@
       drawMemberStatus(ctx, st.hunter, 112, 90);
       drawMemberStatus(ctx, st.dog, 112, 128);
       ctx.fillStyle = '#b3a88d'; ctx.fillText("Esc 返回", 112, 184);
+    } else if (World.menuPage === 'settings') {
+      const entries = settingsEntries();
+      entries.forEach(function (label, i) {
+        const r = [112, 92 + i * 26, 160, 22];
+        menuRow(ctx, r, i === World.settingsIndex, label, false);
+      });
+      ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
+      ctx.fillText("回车切换 · Esc 返回", 112, 184);
+    } else if (World.menuPage === 'saveSlot') {
+      const summaries = global.SAVE.listSlots();
+      ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
+      ctx.fillText("选择存档槽位（★ 当前槽）", 112, 88);
+      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      summaries.forEach(function (s, i) {
+        const r = [112, 96 + i * 20, 160, 18];
+        const sel = i === World.slotMenuIndex;
+        const isCur = i === World.currentSlot;
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
+        ctx.fillRect(r[0], r[1], r[2], r[3]);
+        let line;
+        if (s.occupied) {
+          line = (isCur ? '★ ' : '   ') + "槽" + (i + 1) + " Lv." + s.level + " G" + s.money +
+            " " + truncateText(s.mapName || '', 8) + " " + truncateText(s.stageTitle || '', 9);
+        } else {
+          line = (isCur ? '★ ' : '   ') + "槽" + (i + 1) + " 空槽位（新进度）";
+        }
+        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
+        ctx.fillText(truncateText(line, 30), r[0] + 8, r[1] + 13);
+      });
+      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 保存到选中槽 · Esc 返回", 112, 184);
     } else if (World.menuPage === 'equip') {
       ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
       EQUIP_MEMBERS.forEach(function (label, i) {
@@ -728,7 +1258,7 @@
       entries.forEach(function (e, i) {
         const r = [112, 96 + i * 20, 160, 18];
         const sel = i === World.equipEntryIndex;
-        ctx.fillStyle = sel ? 'rgba(201,141,75,.35)' : 'transparent';
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
         ctx.fillRect(r[0], r[1], r[2], r[3]);
         ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
         ctx.fillText(e.label, r[0] + 10, r[1] + 13);
@@ -738,12 +1268,78 @@
       const st = World.state;
       ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
       const keys = Object.keys(st.items);
+      if (World.menuItemIndex >= keys.length) World.menuItemIndex = 0;
       if (!keys.length) ctx.fillText("行囊空空如也。", 112, 100);
       keys.forEach(function (k, i) {
         const def = global.GAME_DATA.items[k];
-        ctx.fillText(def.name + " ×" + st.items[k] + "  —  " + def.desc, 112, 96 + i * 20);
+        const r = [112, 96 + i * 20, 160, 18];
+        const sel = i === World.menuItemIndex;
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
+        ctx.fillRect(r[0], r[1], r[2], r[3]);
+        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
+        ctx.fillText(def.name + " ×" + st.items[k] + "  —  " + def.desc, r[0] + 8, r[1] + 13);
       });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Esc 返回", 112, 184);
+      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 使用 · Esc 返回", 112, 184);
+    } else if (World.menuPage === 'quest') {
+      const st = World.state, DATA = global.GAME_DATA;
+      let rowY = 88;
+      // 主线区块
+      const q = DATA.currentQuest(st);
+      ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
+      ctx.fillText("【主线】", 112, rowY); rowY += 16;
+      if (q) {
+        ctx.fillStyle = '#e8dcc4';
+        ctx.fillText(q.title, 112, rowY); rowY += 15;
+        ctx.fillStyle = '#b3a88d';
+        ctx.fillText(q.desc, 112, rowY); rowY += 14;
+        if (q.needKills) {
+          ctx.fillText("讨伐进度：" + Math.min(st.kills, q.needKills) + " / " + q.needKills, 112, rowY); rowY += 14;
+        }
+      } else {
+        ctx.fillStyle = '#e8dcc4';
+        ctx.fillText("主线已阶段性完成", 112, rowY); rowY += 15;
+      }
+      // 后日谈区块（阶段性结局之后的过渡章节；未解锁时仅显示占位，不改动主线分区）
+      const pq = DATA.currentPostQuest(st);
+      const postStage = DATA.postStage(st);
+      ctx.fillStyle = '#c98d4b';
+      ctx.fillText("【后日谈】", 112, rowY); rowY += 16;
+      if (pq) {
+        ctx.fillStyle = '#e8dcc4';
+        ctx.fillText(pq.title, 112, rowY); rowY += 15;
+        ctx.fillStyle = '#b3a88d';
+        ctx.fillText(pq.desc, 112, rowY); rowY += 14;
+      } else if (postStage >= 0) {
+        ctx.fillStyle = '#e8dcc4';
+        ctx.fillText("后日谈已完成", 112, rowY); rowY += 15;
+      } else {
+        ctx.fillStyle = '#b3a88d';
+        ctx.fillText("（暂未解锁）", 112, rowY); rowY += 15;
+      }
+      // 支线区块（独立记录，与主线阶段、赏金首互不干扰）
+      ctx.fillStyle = '#c98d4b';
+      ctx.fillText("【支线】", 112, rowY); rowY += 16;
+      (DATA.sideQuests || []).forEach(function (sq) {
+        const rec = st.sideQuests && st.sideQuests[sq.id];
+        const state = rec ? rec.state : 'available';
+        let label = sq.title;
+        if (state === 'active') {
+          const prog = DATA.sideProgress(st, sq);
+          label += "  " + Math.min(prog, sq.needKills || sq.needCount) + " / " + (sq.needKills || sq.needCount);
+        } else if (state === 'done') {
+          label += "  ✓";
+        }
+        ctx.fillStyle = state === 'done' ? '#7fb7b8' : '#e8dcc4';
+        ctx.fillText(label, 118, rowY); rowY += 14;
+      });
+      const bountyKeys = Object.keys(st.bounties || {});
+      ctx.fillStyle = '#b3a88d';
+      if (bountyKeys.length) {
+        ctx.fillText("已讨伐赏金首：" + bountyKeys.map(function (id) { return DATA.enemies[id].name; }).join("、"), 112, 176);
+      } else {
+        ctx.fillText("暂无已讨伐的赏金首。", 112, 176);
+      }
+      ctx.fillText("Esc 返回", 112, 190);
     }
   }
 
@@ -777,10 +1373,10 @@
       list.forEach(function (e, i) {
         const r = [88, 118 + i * 20, 208, 18];
         const sel = i === g.weaponIndex;
-        ctx.fillStyle = sel ? 'rgba(201,141,75,.35)' : 'transparent';
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
         ctx.fillRect(r[0], r[1], r[2], r[3]);
         ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        const slotName = e.def.slot === 'main' ? '主炮' : '副炮';
+        const slotName = e.def.slot === 'main' ? '主炮' : (e.def.slot === 'se' ? 'SE' : '副炮');
         const tag = e.equipped ? ' ●' : (e.bag > 0 ? ' 袋×' + e.bag : '');
         ctx.fillText(slotName + " " + e.def.name + " 攻" + e.def.atk + " 重" + e.def.weight + tag, r[0] + 8, r[1] + 13);
       });
@@ -793,7 +1389,7 @@
       list.forEach(function (e, i) {
         const r = [88, 118 + i * 22, 208, 18];
         const sel = i === g.chassisIndex;
-        ctx.fillStyle = sel ? 'rgba(201,141,75,.35)' : 'transparent';
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
         ctx.fillRect(r[0], r[1], r[2], r[3]);
         ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
         const status = e.active ? ' 使用中' : (e.rented ? ' 已租用' : ' 租金 ' + e.def.rent + ' G');
@@ -803,13 +1399,28 @@
       return;
     }
 
+    if (g.page === 'mod') {
+      const list = garageModList();
+      list.forEach(function (e, i) {
+        const r = [88, 116 + i * 20, 208, 18];
+        const sel = i === g.modIndex;
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
+        ctx.fillRect(r[0], r[1], r[2], r[3]);
+        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
+        const costText = e.maxed ? " 满级" : " " + e.cost + " G";
+        ctx.fillText(e.def.name + " Lv." + e.level + "/" + e.def.max + costText, r[0] + 8, r[1] + 13);
+      });
+      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 升级 · Esc 返回", 88, 196);
+      return;
+    }
+
     GARAGE_MENU.forEach(function (label, i) {
-      const r = [88, 120 + i * 24, 208, 20];
+      const r = [88, 114 + i * 18, 208, 16];
       const sel = i === g.index;
       ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
       ctx.fillRect(r[0], r[1], r[2], r[3]);
       ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-      ctx.fillText(label, r[0] + 10, r[1] + 14);
+      ctx.fillText(label, r[0] + 10, r[1] + 12);
     });
     ctx.fillStyle = '#b3a88d';
     ctx.fillText("修理费：" + repairCost() + " G", 88, 196);
@@ -820,36 +1431,62 @@
       const d = entry.def;
       return (d.atk ? " 攻" + d.atk : "") + (d.def ? " 防" + d.def : "");
     }
+    if (entry.kind === 'item') {
+      const d = entry.def;
+      if (d.effect === 'heal') return " 恢复" + d.heal + " HP";
+      if (d.effect === 'cure') return " 解异常";
+      if (d.effect === 'repair') return " 修车 HP" + d.tankHp;
+      if (d.effect === 'repairArmor') return " 补甲" + d.armor;
+      return "";
+    }
     return " 攻" + entry.def.atk + " 重" + entry.def.weight;
   }
 
   function renderShop(ctx) {
     const sh = World.shop, st = World.state;
-    const list = shopEntries();
+    const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
     panel(ctx, 72, 48, 240, 160);
     ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
-    ctx.fillText("装备商店", 88, 68);
+    ctx.fillText(sh.mode === 'buy' ? "商店 · 购买" : "商店 · 出售", 88, 68);
     ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
     ctx.fillText("G " + st.hunter.money, 230, 68);
 
-    SHOP_PAGES.forEach(function (label, i) {
-      const sel = i === sh.page;
+    // 购买 / 出售模式标签
+    SHOP_MODES.forEach(function (label, i) {
+      const mode = i === 0 ? 'buy' : 'sell';
+      const sel = mode === sh.mode;
       ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-      ctx.fillRect(88 + i * 104, 78, 96, 16);
+      ctx.fillRect(88 + i * 56, 78, 50, 16);
       ctx.fillStyle = sel ? '#1b1f20' : '#b3a88d';
-      ctx.fillText(label, 94 + i * 104, 90);
+      ctx.fillText(label, 94 + i * 56, 90);
     });
+    // 购买模式下显示商品分类标签
+    if (sh.mode === 'buy') {
+      SHOP_PAGES.forEach(function (label, i) {
+        const sel = i === sh.page;
+        ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
+        ctx.fillRect(152 + i * 56, 78, 52, 16);
+        ctx.fillStyle = sel ? '#1b1f20' : '#b3a88d';
+        ctx.fillText(label, 156 + i * 56, 90);
+      });
+    }
 
+    if (!list.length) {
+      ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
+      ctx.fillText(sh.mode === 'buy' ? "暂无在售商品。" : "背包中没有可出售的物品。", 88, 120);
+    }
     list.forEach(function (e, i) {
       const r = [88, 104 + i * 18, 208, 16];
       const sel = i === sh.index;
-      ctx.fillStyle = sel ? 'rgba(201,141,75,.35)' : 'transparent';
+      ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
       ctx.fillRect(r[0], r[1], r[2], r[3]);
+      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(r[0], r[1], r[2], r[3]);
       ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-      ctx.fillText(e.def.name + shopStatText(e) + "  " + e.def.price + " G", r[0] + 8, r[1] + 12);
+      const priceText = sh.mode === 'buy' ? e.def.price + " G" : e.price + " G";
+      ctx.fillText(e.def.name + shopStatText(e) + "  " + priceText, r[0] + 8, r[1] + 12);
     });
     ctx.fillStyle = '#b3a88d';
-    ctx.fillText("Enter 购买 · ←/→ 切换分类 · Esc 离开", 88, 196);
+    ctx.fillText(sh.mode === 'buy' ? "Enter 购买 · ←/→ 分类 · Tab 出售 · Esc 离开" : "Enter 出售 · Tab 购买 · Esc 离开", 88, 196);
   }
 
   function renderDialog(ctx) {
@@ -869,4 +1506,14 @@
   World.click = click;
   World.gotoMap = gotoMap;
   World.startBattle = startBattle;
+  World.shopEntries = shopEntries;
+  World.sellEntries = sellEntries;
+  World.buyEntry = buyEntry;
+  World.sellEntry = sellEntry;
+  World.gearEquipped = gearEquipped;
+  World.useItemOutside = useItemOutside;
+  World.garageRoster = garageRoster;
+  World.trackSideKill = trackSideKill;
+  World.sideRec = sideRec;
+  World.onTileArrive = onTileArrive;
 })(window);
