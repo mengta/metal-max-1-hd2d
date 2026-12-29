@@ -12,18 +12,18 @@
     dir: { x: 0, y: 1 },
     moveLock: false,
     moveTimer: 0,
-    dialog: null,
+    dialog: null,          // { lines, idx, cb }
     menuOpen: false,
-    menuPage: 'main',
+    menuPage: 'main',       // main | status | equip | equipDetail | items | saveSlot
     menuIndex: 0,
-    menuItemIndex: 0,
-    equipMemberIndex: 0,
-    equipEntryIndex: 0,
-    slotMenuIndex: 0,
-    settingsIndex: 0,
-    currentSlot: 0,
+    menuItemIndex: 0,       // 道具页选中条目
+    equipMemberIndex: 0,    // equip 页选中成员
+    equipEntryIndex: 0,      // equipDetail 页选中条目
+    slotMenuIndex: 0,       // 存档槽位页选中条目
+    settingsIndex: 0,        // 声音 / 音量设置页选中条目
+    currentSlot: 0,         // 运行时当前存档槽索引（不强制写入存档）
     garage: { open: false, page: 'main', index: 0, weaponIndex: 0, chassisIndex: 0, modIndex: 0 },
-    shop: { open: false, mode: 'buy', page: 0, index: 0 },
+    shop: { open: false, mode: 'buy', page: 0, index: 0 }, // mode: buy 购买 | sell 出售
     innCooldown: false
   };
 
@@ -34,6 +34,7 @@
   const GARAGE_MENU = ["修理战车", "补给弹药", "更换武器", "战车改装", "底盘租赁", "离开车库"];
   const SHOP_PAGES = ["武器 / 防具", "战车武器", "消耗品"];
   const SHOP_MODES = ["购买", "出售"];
+  // 音量档位：低 / 标准 / 高，对应 0~1 增益
   const VOLUME_STEPS = [0.4, 0.7, 1.0];
   const VOLUME_LABELS = ["低", "标准", "高"];
 
@@ -53,6 +54,8 @@
     str = String(str == null ? '' : str);
     return str.length > n ? str.slice(0, n - 1) + '…' : str;
   }
+
+  /* ---------- 剧情 NPC 对话与任务结算 ---------- */
 
   function npcAt(x, y) {
     const ch = tileChar(x, y);
@@ -74,6 +77,7 @@
     }
   }
 
+  // 赏金首奖励领取：必须已讨伐（bounties[id]）且未领取（bountyClaims[id]）；领取标记持久化，防止重复领奖
   function claimBounty(id) {
     const st = World.state, DATA = global.GAME_DATA;
     const def = DATA.enemies[id];
@@ -87,6 +91,8 @@
     return { ok: true, repeated: false, reward: reward, message: "领取赏金：" + def.name + " 的报酬已入账。" };
   }
 
+  /* ---------- 支线委托 ---------- */
+
   function sideRec(st, sq) {
     if (!st.sideQuests) st.sideQuests = {};
     let rec = st.sideQuests[sq.id];
@@ -95,6 +101,7 @@
     return rec;
   }
 
+  // 战斗胜利后由 world 回调：击杀类支线按敌人 id 累加进度
   function trackSideKill(st, enemyId) {
     (global.GAME_DATA.sideQuests || []).forEach(function (sq) {
       if (sq.type !== 'kill' || sq.enemyId !== enemyId) return;
@@ -109,6 +116,7 @@
     const rec = sideRec(st, sq);
     let lines;
     if (rec.state === 'available') {
+      // 委托链前置：requires 指定的支线未完成时只显示锁定提示，不接取
       if (sq.requires) {
         const pre = st.sideQuests && st.sideQuests[sq.requires];
         if (!pre || pre.state !== 'done') {
@@ -117,12 +125,14 @@
           return;
         }
       }
+      // 接取委托
       rec.state = 'active';
       rec.progress = 0;
       lines = npc.dialog.fresh;
     } else if (rec.state === 'done') {
       lines = npc.dialog.done;
     } else if (DATA.sideReady(st, sq)) {
+      // 条件达成 → 结算奖励，标记完成（仅结算一次）
       rec.state = 'done';
       rec.claimed = true;
       grantReward(st, sq.reward);
@@ -173,6 +183,7 @@
     showDialog(npc.dialog[stage]);
   }
 
+  // 后日谈斥候：阶段由 DATA.postStage 推导；不改动主线 questStage gating
   function talkScout() {
     const st = World.state, DATA = global.GAME_DATA;
     const npc = DATA.npcs.find(function (n) { return n.id === 'scout'; });
@@ -217,6 +228,7 @@
     World.active = true;
   }
 
+  // 保存到指定槽位；记录运行时当前槽索引
   function saveToSlot(slotIndex) {
     const idx = (slotIndex === undefined) ? 0 : slotIndex;
     World.state.currentSlot = idx;
@@ -252,6 +264,8 @@
     }
   }
 
+  /* ---------- 移动 ---------- */
+
   function tryMove(dx, dy) {
     if (World.moveLock || World.dialog || World.menuOpen || World.garage.open) return;
     World.dir = { x: dx, y: dy };
@@ -259,6 +273,7 @@
     if (isSolid(nx, ny)) return;
     World.moveLock = true;
     World.moveTimer = 0.14;
+    // 先记录，到达后结算
     World._pending = { nx: nx, ny: ny };
   }
 
@@ -272,11 +287,15 @@
 
   function onTileArrive() {
     const st = World.state;
+
+    // 地图切换
     const trans = World.map.transitions.find(function (t) { return t.x === World.x && t.y === World.y; });
     if (trans) {
       gotoMap(trans.to, trans.tx, trans.ty);
       return;
     }
+
+    // 工厂 Boss 触发：需先完成荒野清剿回报（flag），击败后不再重复触发
     if (tileChar(World.x, World.y) === 'B' && !st.flags.bossDefeated) {
       if (!st.flags.reportedCleared) {
         showDialog([ "工厂深处的机甲气息很强，先回小镇听完老猎人的指示再来。" ]);
@@ -285,6 +304,8 @@
       }
       return;
     }
+
+    // 客栈恢复
     if (tileChar(World.x, World.y) === 'i' && !World.innCooldown) {
       World.innCooldown = true;
       st.hunter.hp = st.hunter.maxHp;
@@ -292,6 +313,8 @@
       showDialog([ "在客栈休整完毕，HP 全部恢复。" ]);
       return;
     }
+
+    // 抵达类支线：走到指定地图坐标后置位 reached（仅进行中的支线，记录独立于主线与赏金）
     const DATA = global.GAME_DATA;
     (DATA.sideQuests || []).forEach(function (sq) {
       if (sq.type !== 'reach') return;
@@ -299,6 +322,8 @@
       if (rec.state !== 'active') return;
       if (st.map === sq.map && World.x === sq.x && World.y === sq.y) rec.reached = true;
     });
+
+    // 后日谈 Boss 触发：地图位置（掩体 Z）+ flags（主线完成、后日谈已接取）+ 未击败守卫；条件不足只提示不开战
     if (tileChar(World.x, World.y) === 'Z' && st.map === 'bunker') {
       if (!(st.flags.storyComplete && st.flags.postStarted)) {
         showDialog([ "掩体内厅的机械轰鸣不断，信号尚未调查清楚，先回小镇找斥候了解情况。" ]);
@@ -307,6 +332,8 @@
       }
       return;
     }
+
+    // 废矿督军机甲触发：地图位置（坑道 Z）+ 后日谈完成 flag + 前置支线 side8_depth 达成；条件不足只提示不开战
     if (tileChar(World.x, World.y) === 'Z' && st.map === 'mine') {
       const depthRec = st.sideQuests && st.sideQuests['side8_depth'];
       const depthOk = !!(depthRec && depthRec.state === 'done');
@@ -317,6 +344,8 @@
       }
       return;
     }
+
+    // 随机遇敌
     if (World.map.encounters && Math.random() < global.GAME_DATA.encounterRate) {
       const table = global.GAME_DATA.zones[World.map.encounters];
       const id = table[Math.floor(Math.random() * table.length)];
@@ -340,12 +369,15 @@
       showDialog([ "你在小镇的客栈醒来，装备遗失了些财物……" ]);
       return;
     }
+    // 胜利后累计击杀类支线进度（只写支线记录，不影响主线 kills 判定与赏金记录）
     if (result.outcome === 'win' && result.enemyIds) {
       result.enemyIds.forEach(function (id) { trackSideKill(st, id); });
     }
+    // 后日谈守卫机甲击败记录（独立 flags，不改动主线 bossDefeated 与赏金判定以外的字段）
     if (result.outcome === 'win' && result.enemyIds && result.enemyIds.indexOf('warden') >= 0) {
       st.flags.wardenDefeated = true;
     }
+    // 废矿督军机甲击败记录（独立 flag；不改动主线与后日谈既有 gating 字段）
     if (result.outcome === 'win' && result.enemyIds && result.enemyIds.indexOf('warlord') >= 0) {
       st.flags.warlordDefeated = true;
     }
@@ -357,6 +389,8 @@
     World.active = true;
   }
 
+  /* ---------- 乘骑 / 下车 ---------- */
+
   function toggleMount() {
     const st = World.state, t = st.tank;
     if (t.broken) {
@@ -366,6 +400,8 @@
     t.aboard = !t.aboard;
     if (global.Sound) Sound.mount();
   }
+
+  /* ---------- 装备菜单 ---------- */
 
   function equipEntries(m) {
     const st = World.state, list = [];
@@ -394,7 +430,7 @@
       return;
     }
     const def = gearDef(entry.id);
-    const slot = def.kind;
+    const slot = def.kind; // weapon | armor
     const old = m.equip[slot];
     if (old) st.gear[old] = (st.gear[old] || 0) + 1;
     st.gear[entry.id] -= 1;
@@ -402,6 +438,8 @@
     m.equip[slot] = entry.id;
     uiSound('equip');
   }
+
+  /* ---------- 战斗外道具使用 ---------- */
 
   function outsideTarget(def) {
     const st = World.state;
@@ -426,6 +464,8 @@
     if (global.Sound) Sound.heal();
   }
 
+  /* ---------- 车库 ---------- */
+
   function openGarage() {
     World.garage.open = true;
     World.garage.page = 'main';
@@ -440,9 +480,11 @@
     const t = World.state.tank;
     const dHp = (t.maxHp - t.hp) / t.maxHp, dAr = (t.maxArmor - t.armor) / t.maxArmor;
     const b = global.GAME_DATA.repairBase;
+    // 残骸（broken）整车回收修理另收固定加价；费用按缺失 HP / 装甲比例与损坏程度计价
     return Math.ceil(dHp * b.hp + dAr * b.armor) + (t.broken ? b.brokenFee : 0);
   }
 
+  // 车库弹药补给：按固定费用补满主炮 / SE 备弹；副炮机枪不耗弹；费用不足时拒绝补给且不扣钱
   function garageResupply() {
     const st = World.state, t = st.tank;
     const DATA = global.GAME_DATA;
@@ -483,6 +525,7 @@
     st.hunter.money -= cost;
     t.hp = t.maxHp;
     t.armor = t.maxArmor;
+    // 修理完成后解除损坏标记；损坏战车方可重新乘骑 / 编入编队
     t.broken = false;
     t.aboard = false;
     showDialog([ "修理完毕：HP、装甲全部恢复，战车损坏解除（花费 " + cost + " G）。" ]);
@@ -504,6 +547,7 @@
     const entry = list[World.garage.weaponIndex];
     if (!entry) return;
     if (entry.equipped) {
+      // 卸下：武器回到坦克武器背包
       const slot = entry.def.slot;
       t.weapons[slot] = null;
       st.tankBag[entry.id] = (st.tankBag[entry.id] || 0) + 1;
@@ -533,10 +577,12 @@
       uiSound('error');
       return;
     }
+    // 从背包取出；旧武器退回背包
     st.tankBag[entry.id] -= 1;
     if (st.tankBag[entry.id] <= 0) delete st.tankBag[entry.id];
     if (curId) st.tankBag[curId] = (st.tankBag[curId] || 0) + 1;
     t.weapons[entry.def.slot] = entry.id;
+    // 换装主炮 / SE 武器后，该槽备弹初始化为新武器的默认备弹；副炮机枪不参与备弹
     if (entry.def.slot === 'main' || entry.def.slot === 'se') {
       t.ammo[entry.def.slot] = DATA.weaponAmmoMax(entry.id);
       t.ammoId[entry.def.slot] = entry.id;
@@ -545,6 +591,8 @@
     showDialog([ entry.def.name + " 已安装到" + slotNameOn + "槽。" ]);
     uiSound('equip');
   }
+
+  /* ---------- 底盘租赁 ---------- */
 
   function garageChassisList() {
     const st = World.state;
@@ -569,7 +617,8 @@
     if (entry.rented) {
       st.activeTank = entry.index;
       st.tank = st.tanks[entry.index];
-      st.tank.aboard = false;
+      st.tank.aboard = false; // 换底盘时下车，需要重新乘骑
+      // 主战车索引同步出战编队首位；旧主战车若不在编队其余位置则保留为后备
       if (!Array.isArray(st.formation)) st.formation = [st.activeTank];
       const fPos = st.formation.indexOf(entry.index);
       if (fPos < 0) st.formation.unshift(entry.index);
@@ -589,9 +638,12 @@
     st.tanks.push(nt);
     st.activeTank = st.tanks.length - 1;
     st.tank = nt;
+    // 新租车辆默认作为后备车，不自动编入出战编队；由玩家在编队中手动切换加入
     showDialog([ "租用 " + entry.def.name + "（租金 " + cost + " G）。HP " + nt.maxHp + " / 甲 " + nt.maxArmor + " / 载重 " + nt.capacity ]);
     if (global.Sound) Sound.mount();
   }
+
+  /* ---------- 战车改装 ---------- */
 
   function garageModList() {
     const DATA = global.GAME_DATA, t = World.state.tank;
@@ -629,6 +681,9 @@
     if (global.Sound) Sound.mount();
   }
 
+  /* ---------- 商店 ---------- */
+
+  // 购买分类商品：0 武器防具 gear / 1 战车武器 tankBag / 2 消耗品 items
   function shopEntries() {
     const DATA = global.GAME_DATA;
     if (World.shop.page === 0) {
@@ -640,6 +695,7 @@
     return DATA.shopStock.consumable.map(function (id) { return { kind: 'item', id: id, def: DATA.items[id] }; });
   }
 
+  // 车队 roster：返回 [{ tank, index, active, chassis }]，按出战索引排序；后备车独立保留 HP / 装甲 / 武器 / 改装
   function garageRoster() {
     const st = World.state;
     return st.tanks.map(function (t, i) {
@@ -647,6 +703,7 @@
     });
   }
 
+  // 出战编队：返回 [{ tank, index, inFormation, broken }]；编队内战车参战，其余为后备车
   function garageFormation() {
     const st = World.state;
     const formation = Array.isArray(st.formation) ? st.formation : [st.activeTank];
@@ -655,6 +712,7 @@
     });
   }
 
+  // 切换某战车是否编入出战编队；主战车必须保留；损坏战车不可编入；数量上限取 data.js 配置
   function toggleFormation(index) {
     const st = World.state;
     if (!Array.isArray(st.formation)) st.formation = [st.activeTank];
@@ -685,6 +743,7 @@
     return true;
   }
 
+  // 战车命名（当前主战车）；空名拒绝，长度截断到 12 字
   function renameTank(name) {
     const t = World.state.tank;
     const clean = String(name == null ? '' : name).trim().slice(0, 12);
@@ -693,6 +752,7 @@
     return true;
   }
 
+  // 战车涂装（当前主战车）；非法色板 id 拒绝
   function setPaint(paintId) {
     const t = World.state.tank;
     const ok = global.GAME_DATA.paints.some(function (p) { return p.id === paintId; });
@@ -701,12 +761,14 @@
     return true;
   }
 
+  // 判断某件装备是否已装备到队员身上（身上穿着的不可出售）
   function gearEquipped(id) {
     const st = World.state;
     return st.hunter.equip.weapon === id || st.hunter.equip.armor === id ||
       st.dog.equip.weapon === id || st.dog.equip.armor === id;
   }
 
+  // 出售列表：背包消耗品 + 未装备角色装备 + 背包战车武器（已装车武器不在 tankBag 中，天然不可售）
   function sellEntries() {
     const st = World.state, DATA = global.GAME_DATA, list = [];
     Object.keys(st.items).forEach(function (id) {
@@ -760,6 +822,7 @@
   function sellEntry(entry) {
     const st = World.state, DATA = global.GAME_DATA;
     if (!entry) { showDialog([ "没有可出售的物品。" ]); uiSound('error'); return; }
+    // 二次保护：正在身上装备的武器 / 防具禁止出售
     if (entry.kind === 'gear' && gearEquipped(entry.id)) {
       showDialog([ entry.def.name + " 正在装备中，请先卸下再出售。" ]);
       uiSound('error');
@@ -772,18 +835,25 @@
     bag[entry.id] -= 1;
     if (bag[entry.id] <= 0) delete bag[entry.id];
     st.hunter.money += gold;
+    // 出售只改背包库存与金币；不触碰 flags、bounties、kills 与战车 mods
     showDialog([ "售出 " + entry.def.name + "（+" + gold + " G）。" ]);
     uiSound('sell');
   }
+
+  /* ---------- 输入 ---------- */
 
   function handleKey(key) {
     if (World.dialog) {
       if (key === 'Enter' || key === ' ' || key === 'Escape') advanceDialog();
       return;
     }
+
     if (World.shop.open) { handleShopKey(key); return; }
+
     if (World.garage.open) { handleGarageKey(key); return; }
+
     if (World.menuOpen) { handleMenuKey(key); return; }
+
     if (key === 'ArrowUp' || key === 'KeyW') tryMove(0, -1);
     else if (key === 'ArrowDown' || key === 'KeyS') tryMove(0, 1);
     else if (key === 'ArrowLeft' || key === 'KeyA') tryMove(-1, 0);
@@ -814,6 +884,7 @@
   }
 
   function handleMenuKey(key) {
+    // 车库子页 / 装备详情页
     if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
       const entries = equipEntries(m);
@@ -837,6 +908,7 @@
       }
       return;
     }
+
     if (World.menuPage === 'items') {
       const keys = Object.keys(World.state.items);
       if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
@@ -847,11 +919,13 @@
       else if (key === 'Enter' || key === ' ') { uiSound('confirm'); useItemOutside(keys[World.menuItemIndex]); }
       return;
     }
+
     if (World.menuPage === 'status' || World.menuPage === 'quest') {
       if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; }
       else if (key === 'Enter' || key === ' ') { uiSound('confirm'); World.menuPage = 'main'; }
       return;
     }
+
     if (World.menuPage === 'settings') {
       const entries = settingsEntries();
       if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
@@ -869,6 +943,7 @@
       }
       return;
     }
+
     if (World.menuPage === 'saveSlot') {
       const summaries = global.SAVE.listSlots();
       if (key === 'Escape') { uiSound('cancel'); World.menuPage = 'main'; return; }
@@ -883,6 +958,7 @@
       }
       return;
     }
+
     if (key === 'ArrowUp' || key === 'KeyW') { World.menuIndex = (World.menuIndex + MAIN_MENU.length - 1) % MAIN_MENU.length; uiSound('cursor'); }
     else if (key === 'ArrowDown' || key === 'KeyS') { World.menuIndex = (World.menuIndex + 1) % MAIN_MENU.length; uiSound('cursor'); }
     else if (key === 'Escape') { uiSound('cancel'); World.menuOpen = false; return; }
@@ -943,6 +1019,7 @@
   function handleShopKey(key) {
     const sh = World.shop;
     if (key === 'Escape') { uiSound('cancel'); closeShop(); return; }
+    // Tab / C 切换购买与出售模式
     if (key === 'Tab' || key === 'KeyC') {
       sh.mode = sh.mode === 'buy' ? 'sell' : 'buy';
       sh.index = 0;
@@ -970,6 +1047,7 @@
       return px >= r[0] && px <= r[0] + r[2] && py >= r[1] && py <= r[1] + r[3];
     };
     if (World.dialog) { advanceDialog(); return; }
+
     if (World.shop.open) {
       const sh = World.shop;
       const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
@@ -982,13 +1060,16 @@
       });
       return;
     }
+
     if (World.garage.open) {
       const g = World.garage;
       if (g.page === 'weapon') {
         const list = garageWeaponList();
         list.forEach(function (e, i) {
           const r = [112, 92 + i * 24, 160, 20];
-          if (inRect(r, x, y, pad)) { g.weaponIndex = i; garageSwapWeapon(); }
+          if (inRect(r, x, y, pad)) {
+            g.weaponIndex = i; garageSwapWeapon();
+          }
         });
         return;
       }
@@ -996,7 +1077,9 @@
         const list = garageChassisList();
         list.forEach(function (e, i) {
           const r = [112, 92 + i * 24, 160, 20];
-          if (inRect(r, x, y, pad)) { g.chassisIndex = i; garageChassisAction(); }
+          if (inRect(r, x, y, pad)) {
+            g.chassisIndex = i; garageChassisAction();
+          }
         });
         return;
       }
@@ -1004,7 +1087,9 @@
         const list = garageModList();
         list.forEach(function (e, i) {
           const r = [112, 92 + i * 24, 160, 20];
-          if (inRect(r, x, y, pad)) { g.modIndex = i; garageUpgrade(); }
+          if (inRect(r, x, y, pad)) {
+            g.modIndex = i; garageUpgrade();
+          }
         });
         return;
       }
@@ -1022,7 +1107,9 @@
       });
       return;
     }
+
     if (!World.menuOpen) return;
+
     if (World.menuPage === 'settings') {
       const entries = settingsEntries();
       entries.forEach(function (label, i) {
@@ -1039,6 +1126,7 @@
       });
       return;
     }
+
     if (World.menuPage === 'saveSlot') {
       const summaries = global.SAVE.listSlots();
       summaries.forEach(function (s, i) {
@@ -1052,12 +1140,15 @@
       });
       return;
     }
+
     if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
       const entries = equipEntries(m);
       entries.forEach(function (e, i) {
         const r = [112, 92 + i * 22, 160, 18];
-        if (inRect(r, x, y, pad)) { World.equipEntryIndex = i; applyEquip(m, e); }
+        if (inRect(r, x, y, pad)) {
+          World.equipEntryIndex = i; applyEquip(m, e);
+        }
       });
       return;
     }
@@ -1072,6 +1163,7 @@
       });
       return;
     }
+
     MAIN_MENU.forEach(function (label, i) {
       const r = [112, 80 + i * 26, 160, 22];
       if (inRect(r, x, y, pad)) {
@@ -1088,6 +1180,8 @@
     });
   }
 
+  /* ---------- 更新 ---------- */
+
   function update(dt) {
     if (!World.active) return;
     if (World.moveLock) {
@@ -1095,6 +1189,8 @@
       if (World.moveTimer <= 0) arrive();
     }
   }
+
+  /* ---------- 渲染 ---------- */
 
   const TILE_STYLE = {
     town: {
@@ -1120,10 +1216,12 @@
     const theme = World.map.theme;
     ctx.fillStyle = '#1b1f20';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
     const cols = Math.ceil(VIEW_W / TILE), rows = Math.ceil(VIEW_H / TILE);
     const camX = Math.max(0, Math.min(World.x - Math.floor(cols / 2), World.map.rows[0].length - cols));
     const camY = Math.max(0, Math.min(World.y - Math.floor(rows / 2), World.map.rows.length - rows));
     World._cam = { x: camX, y: camY };
+
     const style = TILE_STYLE[theme];
     for (let ry = 0; ry < rows; ry++) {
       for (let rx = 0; rx < cols; rx++) {
@@ -1164,6 +1262,8 @@
         }
       }
     }
+
+    // 玩家与猎犬：乘骑时主角位置替换为战车精灵
     const px = (World.x - camX) * TILE, py = (World.y - camY) * TILE;
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(px + 8, py + 14, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -1176,10 +1276,13 @@
       const dx = World.dir.x !== 0 ? -World.dir.x * TILE : -TILE;
       SPRITES.draw(ctx, SPRITES.get('dog'), px + dx, py + 4, 1, false);
     }
+
+    // 地图名
     ctx.fillStyle = 'rgba(27,31,32,.8)';
     ctx.fillRect(8, 8, 120, 18);
     ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     ctx.fillText(World.map.name, 16, 21);
+    // 当前任务标题
     const activeQuest = global.GAME_DATA.currentQuest(st);
     if (activeQuest) {
       ctx.fillStyle = 'rgba(27,31,32,.8)';
@@ -1187,6 +1290,7 @@
       ctx.fillStyle = '#b3a88d';
       ctx.fillText(activeQuest.title, 16, 38);
     }
+
     renderHud(ctx);
     if (World.shop.open) renderShop(ctx);
     if (World.garage.open) renderGarage(ctx);
@@ -1218,6 +1322,7 @@
     ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, w, h);
   }
 
+  // 统一菜单条目行：选中项沙金实底 + 深色文字；禁用 / 不可用条目降低对比度；其余面板底 + 米白文字
   function menuRow(ctx, r, sel, label, disabled) {
     ctx.fillStyle = sel ? '#c98d4b' : (disabled ? 'rgba(45,52,53,.5)' : '#2d3435');
     ctx.fillRect(r[0], r[1], r[2], r[3]);
@@ -1232,6 +1337,7 @@
     panel(ctx, 96, 56, 192, 172);
     ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
     ctx.fillText("菜单", 112, 74);
+
     if (World.menuPage === 'main') {
       MAIN_MENU.forEach(function (label, i) {
         const r = [112, 80 + i * 26, 160, 22];
@@ -1319,6 +1425,7 @@
     } else if (World.menuPage === 'quest') {
       const st = World.state, DATA = global.GAME_DATA;
       let rowY = 88;
+      // 主线区块
       const q = DATA.currentQuest(st);
       ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
       ctx.fillText("【主线】", 112, rowY); rowY += 16;
@@ -1334,6 +1441,7 @@
         ctx.fillStyle = '#e8dcc4';
         ctx.fillText("主线已阶段性完成", 112, rowY); rowY += 15;
       }
+      // 后日谈区块（阶段性结局之后的过渡章节；未解锁时仅显示占位，不改动主线分区）
       const pq = DATA.currentPostQuest(st);
       const postStage = DATA.postStage(st);
       ctx.fillStyle = '#c98d4b';
@@ -1350,6 +1458,7 @@
         ctx.fillStyle = '#b3a88d';
         ctx.fillText("（暂未解锁）", 112, rowY); rowY += 15;
       }
+      // 支线区块（独立记录，与主线阶段、赏金首互不干扰）
       ctx.fillStyle = '#c98d4b';
       ctx.fillText("【支线】", 112, rowY); rowY += 16;
       (DATA.sideQuests || []).forEach(function (sq) {
@@ -1392,6 +1501,7 @@
     panel(ctx, 72, 48, 240, 160);
     ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
     ctx.fillText("战车车库", 88, 68);
+
     ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     ctx.fillText(def.name + " · 载重 " + global.GAME_DATA.tankLoad(t) + "/" + t.capacity, 88, 86);
     bar(ctx, 88, 92, 96, t.hp / t.maxHp, '#e89a4a');
@@ -1399,6 +1509,7 @@
     ctx.fillText("HP " + t.hp + "/" + t.maxHp, 190, 98);
     bar(ctx, 88, 102, 96, t.armor / t.maxArmor, '#7fb7b8');
     ctx.fillText("装甲 " + t.armor + "/" + t.maxArmor, 190, 108);
+
     if (g.page === 'weapon') {
       const list = garageWeaponList();
       list.forEach(function (e, i) {
@@ -1414,6 +1525,7 @@
       ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 换装 / 卸下 · Esc 返回", 88, 196);
       return;
     }
+
     if (g.page === 'chassis') {
       const list = garageChassisList();
       list.forEach(function (e, i) {
@@ -1428,6 +1540,7 @@
       ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 租用 / 切换 · Esc 返回", 88, 196);
       return;
     }
+
     if (g.page === 'mod') {
       const list = garageModList();
       list.forEach(function (e, i) {
@@ -1442,6 +1555,7 @@
       ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 升级 · Esc 返回", 88, 196);
       return;
     }
+
     GARAGE_MENU.forEach(function (label, i) {
       const r = [88, 114 + i * 18, 208, 16];
       const sel = i === g.index;
@@ -1456,7 +1570,8 @@
 
   function shopStatText(entry) {
     if (entry.kind === 'gear') {
-      const d = entry.def;\n      return (d.atk ? " 攻" + d.atk : "") + (d.def ? " 防" + d.def : "");
+      const d = entry.def;
+      return (d.atk ? " 攻" + d.atk : "") + (d.def ? " 防" + d.def : "");
     }
     if (entry.kind === 'item') {
       const d = entry.def;
@@ -1477,6 +1592,8 @@
     ctx.fillText(sh.mode === 'buy' ? "商店 · 购买" : "商店 · 出售", 88, 68);
     ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
     ctx.fillText("G " + st.hunter.money, 230, 68);
+
+    // 购买 / 出售模式标签
     SHOP_MODES.forEach(function (label, i) {
       const mode = i === 0 ? 'buy' : 'sell';
       const sel = mode === sh.mode;
@@ -1485,6 +1602,7 @@
       ctx.fillStyle = sel ? '#1b1f20' : '#b3a88d';
       ctx.fillText(label, 94 + i * 56, 90);
     });
+    // 购买模式下显示商品分类标签
     if (sh.mode === 'buy') {
       SHOP_PAGES.forEach(function (label, i) {
         const sel = i === sh.page;
@@ -1494,6 +1612,7 @@
         ctx.fillText(label, 156 + i * 56, 90);
       });
     }
+
     if (!list.length) {
       ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
       ctx.fillText(sh.mode === 'buy' ? "暂无在售商品。" : "背包中没有可出售的物品。", 88, 120);
