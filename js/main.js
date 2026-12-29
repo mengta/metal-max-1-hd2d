@@ -6,57 +6,72 @@
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  /* ---------- 音效：全部为程序化合成的原创短音，不使用任何原作音乐 ---------- */
-  const Sound = {
-    ac: null,
-    ensure: function () {
-      if (!this.ac) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) this.ac = new AC();
-      }
-      if (this.ac && this.ac.state === 'suspended') this.ac.resume();
-    },
-    tone: function (freq, dur, type, vol) {
-      if (!this.ac) return;
-      const o = this.ac.createOscillator(), g = this.ac.createGain();
-      o.type = type || 'square'; o.frequency.value = freq;
-      g.gain.setValueAtTime(vol || 0.12, this.ac.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, this.ac.currentTime + dur);
-      o.connect(g); g.connect(this.ac.destination);
-      o.start(); o.stop(this.ac.currentTime + dur);
-    },
-    hit: function () { this.tone(170, 0.09, 'square', 0.12); },
-    heal: function () { this.tone(520, 0.12, 'triangle', 0.12); this.tone(660, 0.14, 'triangle', 0.1); },
-    victory: function () { [440, 554, 659, 880].forEach(function (f, i) { setTimeout(function () { Sound.tone(f, 0.14, 'square', 0.1); }, i * 110); }); },
-    flee: function () { this.tone(300, 0.12, 'sawtooth', 0.08); this.tone(220, 0.14, 'sawtooth', 0.08); },
-    battleStart: function () { this.tone(220, 0.1, 'square', 0.1); setTimeout(function () { Sound.tone(330, 0.12, 'square', 0.1); }, 100); },
-    // 战车相关：主炮低鸣炮击、装甲金属格挡、乘骑切换
-    cannon: function () { this.tone(95, 0.16, 'sawtooth', 0.14); this.tone(150, 0.08, 'square', 0.08); },
-    armor: function () { this.tone(320, 0.06, 'square', 0.1); this.tone(240, 0.05, 'square', 0.07); },
-    mount: function () { this.tone(260, 0.08, 'triangle', 0.1); this.tone(340, 0.1, 'triangle', 0.09); }
-  };
-  global.Sound = Sound;
+  // 音效对象由独立的 js/sound.js 提供（global.Sound）；此处仅取用引用
+  const Sound = global.Sound;
 
   const Main = {
-    scene: 'title',       // title | intro | world
+    scene: 'title',       // title | slots | intro | world
     titleIndex: 0,
+    slotIndex: 0,
+    slotMode: 'new',      // new | continue（槽位选择模式）
+    currentSlot: 0,       // 运行时当前槽索引（不强制写入存档）
     introIdx: 0,
     state: null,
-    titleButtons: []
+    titleButtons: [],
+    slotButtons: []
   };
 
-  function startNew() {
+  function startNew(slotIndex) {
     Main.state = global.SAVE.freshState();
+    Main.currentSlot = (slotIndex === undefined) ? 0 : slotIndex;
+    Main.state.currentSlot = Main.currentSlot;
     Main.scene = 'intro';
     Main.introIdx = 0;
   }
 
-  function continueGame() {
-    const s = global.SAVE.load();
+  function continueGame(slotIndex) {
+    const i = (slotIndex === undefined) ? 0 : slotIndex;
+    const s = global.SAVE.load(i);
     if (!s) return;
     Main.state = s;
+    Main.currentSlot = i;
+    s.currentSlot = i;
     global.World.enter(s);
     Main.scene = 'world';
+  }
+
+  // 槽位选择条目：continue 模式只列已占用槽；new 模式列出全部 3 槽
+  function slotEntries() {
+    const list = global.SAVE.listSlots();
+    if (Main.slotMode === 'continue') {
+      return list.map(function (summary, idx) { return { slot: idx, summary: summary }; })
+        .filter(function (e) { return e.summary.occupied; });
+    }
+    return list.map(function (summary, idx) { return { slot: idx, summary: summary }; });
+  }
+
+  function openSlotSelect(mode) {
+    Main.slotMode = mode;
+    const entries = slotEntries();
+    Main.slotIndex = entries.length ? 0 : 0;
+    Main.scene = 'slots';
+  }
+
+  function truncate(str, n) {
+    str = String(str == null ? '' : str);
+    return str.length > n ? str.slice(0, n - 1) + '…' : str;
+  }
+
+  function confirmSlotEntry() {
+    const entries = slotEntries();
+    const entry = entries[Main.slotIndex];
+    if (!entry) return;
+    if (Main.slotMode === 'continue') {
+      continueGame(entry.slot);
+    } else {
+      // 新游戏：空槽直接开场；已占用槽覆盖写入后开场
+      startNew(entry.slot);
+    }
   }
 
   function finishIntro() {
@@ -82,13 +97,23 @@
 
     if (Main.scene === 'title') {
       const choices = titleChoices();
-      if (key === 'ArrowUp' || key === 'KeyW') Main.titleIndex = (Main.titleIndex + choices.length - 1) % choices.length;
-      else if (key === 'ArrowDown' || key === 'KeyS') Main.titleIndex = (Main.titleIndex + 1) % choices.length;
-      else if (key === 'Enter' || key === ' ') pickTitle(choices[Main.titleIndex]);
+      if (key === 'ArrowUp' || key === 'KeyW') { Main.titleIndex = (Main.titleIndex + choices.length - 1) % choices.length; Sound.cursor(); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { Main.titleIndex = (Main.titleIndex + 1) % choices.length; Sound.cursor(); }
+      else if (key === 'Enter' || key === ' ') { Sound.confirm(); pickTitle(choices[Main.titleIndex]); }
+      return;
+    }
+    if (Main.scene === 'slots') {
+      const entries = slotEntries();
+      if (!entries.length) { if (key === 'Escape' || key === 'Enter' || key === ' ') { Sound.cancel(); Main.scene = 'title'; } return; }
+      if (key === 'ArrowUp' || key === 'KeyW') { Main.slotIndex = (Main.slotIndex + entries.length - 1) % entries.length; Sound.cursor(); }
+      else if (key === 'ArrowDown' || key === 'KeyS') { Main.slotIndex = (Main.slotIndex + 1) % entries.length; Sound.cursor(); }
+      else if (key === 'Escape') { Sound.cancel(); Main.scene = 'title'; }
+      else if (key === 'Enter' || key === ' ') { Sound.confirm(); confirmSlotEntry(); }
       return;
     }
     if (Main.scene === 'intro') {
       if (key === 'Enter' || key === ' ' || key === 'Escape') {
+        Sound.confirm();
         Main.introIdx += 1;
         if (Main.introIdx >= global.GAME_DATA.intro.length) finishIntro();
       }
@@ -99,8 +124,8 @@
   });
 
   function pickTitle(label) {
-    if (label === "开始新的冒险") startNew();
-    else if (label === "继续冒险") continueGame();
+    if (label === "开始新的冒险") openSlotSelect('new');
+    else if (label === "继续冒险") openSlotSelect('continue');
     else showHelp();
   }
 
@@ -117,6 +142,14 @@
       for (const b of Main.titleButtons) {
         if (x >= b.rect[0] && x <= b.rect[0] + b.rect[2] && y >= b.rect[1] && y <= b.rect[1] + b.rect[3]) {
           pickTitle(b.label); return;
+        }
+      }
+      return;
+    }
+    if (Main.scene === 'slots') {
+      for (const b of Main.slotButtons) {
+        if (x >= b.rect[0] && x <= b.rect[0] + b.rect[2] && y >= b.rect[1] && y <= b.rect[1] + b.rect[3]) {
+          Main.slotIndex = b.index; confirmSlotEntry(); return;
         }
       }
       return;
@@ -170,16 +203,54 @@
     });
 
     if (helpOpen) {
-      ctx.fillStyle = 'rgba(27,31,32,.95)'; ctx.fillRect(56, 92, 272, 112);
-      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(56, 92, 272, 112);
+      ctx.fillStyle = 'rgba(27,31,32,.95)'; ctx.fillRect(56, 86, 272, 124);
+      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(56, 86, 272, 124);
       ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
       ctx.fillText("· 方向键 / WASD：移动", 72, 110);
       ctx.fillText("· 空格 / 回车：确认、对话推进", 72, 126);
       ctx.fillText("· Esc / M：菜单（状态 / 装备 / 道具 / 存档）", 72, 142);
-      ctx.fillText("· E：乘骑 / 下车战车；V 标记车库，S 标记商店", 72, 158);
-      ctx.fillText("· 车库修理 HP/装甲、换装武器、租用与切换底盘", 72, 174);
+      ctx.fillText("· E：乘骑 / 下车战车；V 车库，S 商店；站在 NPC 旁回车对话", 72, 158);
+      ctx.fillText("· 车库修理、换装武器、改装引擎 / 装甲 / 耐久 / SE 槽 / 火控、租用底盘", 72, 174);
       ctx.fillText("· 商店购买武器 / 防具 / 战车武器；敌人集中攻击残血目标", 72, 190);
+      ctx.fillText("· 战斗指令：攻击 / 技能 / 防御 / 道具 / 逃跑；防御减伤，技能有冷却", 72, 206);
     }
+  }
+
+  function renderSlots(ctx) {
+    ctx.fillStyle = '#1b1f20'; ctx.fillRect(0, 0, 384, 216);
+    ctx.fillStyle = '#c98d4b'; ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(Main.slotMode === 'continue' ? "继续冒险 · 选择存档" : "开始新的冒险 · 选择存档", 92, 56);
+    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
+    ctx.fillText(Main.slotMode === 'continue' ? "仅列出已有进度的槽位" : "空槽为新游戏；选中已有槽将覆盖", 92, 74);
+
+    const entries = slotEntries();
+    Main.slotButtons = [];
+    if (!entries.length) {
+      ctx.fillStyle = '#e8dcc4'; ctx.fillText("暂无存档，Esc 返回标题。", 112, 116);
+      return;
+    }
+    entries.forEach(function (entry, i) {
+      const r = [72, 92 + i * 30, 240, 26];
+      const sel = i === Main.slotIndex;
+      const s = entry.summary;
+      ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
+      ctx.fillRect(r[0], r[1], r[2], r[3]);
+      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(r[0], r[1], r[2], r[3]);
+      ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
+      let line;
+      if (s.occupied) {
+        line = "槽" + (entry.slot + 1) + "  Lv." + s.level + "  G" + s.money +
+          "  " + truncate(s.mapName || '', 9) + "  " + truncate(s.stageTitle || '', 11) +
+          "  " + s.playSeconds + "s";
+      } else {
+        line = "槽" + (entry.slot + 1) + "  新游戏（空槽位）";
+      }
+      ctx.font = '10px sans-serif';
+      ctx.fillText(truncate(line, 34), r[0] + 10, r[1] + 17);
+      Main.slotButtons.push({ rect: r, index: i, slot: entry.slot });
+    });
+    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
+    ctx.fillText("↑/↓ 选择 · 回车确认 · Esc 返回", 104, 196);
   }
 
   function renderIntro(ctx) {
@@ -207,6 +278,7 @@
     if (global.Battle.active) global.Battle.render(ctx);
     else if (Main.scene === 'world') global.World.render(ctx);
     else if (Main.scene === 'intro') renderIntro(ctx);
+    else if (Main.scene === 'slots') renderSlots(ctx);
     else renderTitle(ctx);
 
     requestAnimationFrame(frame);
