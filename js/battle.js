@@ -1,4 +1,4 @@
-/* battle.js — 回合制战斗：攻击 / 道具 / 逃跑；战车参战（装甲优先吸收伤害，主炮 + 副炮攻击） */
+/* battle.js — 回合制战斗：攻击 / 技能 / 防御 / 道具 / 逃跑；战车参战（装甲优先吸收伤害，主炮 + 副炮攻击） */
 (function (global) {
   'use strict';
 
@@ -15,16 +15,28 @@
     buttons: [],
     onEnd: null,
     result: null,
-    elapsed: 0
+    elapsed: 0,
+    // 战斗内临时状态（不写入存档）
+    guarding: {},           // { memberKey: true } 本回合防御标记
+    cooldowns: {},          // { skillId: 剩余冷却回合数 }
+    status: {},             // { memberKey: { defDown: turns } } 简单减防异常
+    round: 0
   };
 
-  const MENU = ["攻击", "道具", "逃跑"];
+  const MENU = ["攻击", "技能", "防御", "道具", "逃跑"];
 
   function rnd(min, max) { return min + Math.random() * (max - min); }
 
   function pushLog(line) {
     Battle.log.push(line);
     if (Battle.log.length > 3) Battle.log.shift();
+  }
+
+  function memberKey(m) {
+    if (m === Battle.state.hunter) return 'hunter';
+    if (m === Battle.state.dog) return 'dog';
+    if (m.isTank) return 'tank';
+    return m.name;
   }
 
   function tankUnit() {
@@ -62,7 +74,9 @@
     Battle.onEnd = onEnd;
     Battle.enemies = enemyIds.map(function (id) {
       const def = global.GAME_DATA.enemies[id];
-      return { def: def, id: id, sprite: def.sprite, name: def.name, hp: def.hp, maxHp: def.hp, flash: 0, shake: 0, isEnemy: true };
+      return { enemyDef: def, id: id, sprite: def.sprite, name: def.name,
+        hp: def.hp, maxHp: def.hp, atk: def.atk, def: def.def,
+        flash: 0, shake: 0, isEnemy: true };
     });
     // 战车运行时标记（不写入存档的临时字段）
     const t = state.tank;
@@ -77,6 +91,10 @@
     Battle.timer = 0;
     Battle.result = null;
     Battle.elapsed = 0;
+    Battle.guarding = {};
+    Battle.cooldowns = {};
+    Battle.status = {};
+    Battle.round = 0;
     Battle.active = true;
     pushLog("遭遇 " + Battle.enemies.map(function (e) { return e.name; }).join("、") + "！");
     if (global.Sound) Sound.battleStart();
@@ -95,23 +113,43 @@
   function effDef(d) {
     if (d.isTank) return 0;
     if (d.isEnemy) return d.def;
-    return global.GAME_DATA.memberDef(d);
+    let def = global.GAME_DATA.memberDef(d);
+    // 减防异常：防御临时降低
+    const st = Battle.status[memberKey(d)];
+    if (st && st.defDown > 0) def = Math.max(0, def - 2);
+    return def;
   }
 
-  function damage(attacker, defender, defenderIsEnemy) {
-    const raw = effAtk(attacker) - effDef(defender) / 2 + rnd(-1.5, 1.5);
-    const d = Math.max(1, Math.round(raw));
+  function damage(attacker, defender, defenderIsEnemy, action) {
+    const act = action || {};
+    const bonus = act.bonusAtk || 0;
+    const raw = (effAtk(attacker) + bonus) - effDef(defender) / 2 + rnd(-1.5, 1.5);
+    let d = Math.max(1, Math.round(raw));
+    // 防御指令：本回合受到伤害减免 50%
+    const dKey = memberKey(defender);
+    if (Battle.guarding[dKey] && !defender.isEnemy) d = Math.max(1, Math.floor(d / 2));
     defender.hp = Math.max(0, defender.hp - d);
     defender.flash = 0.28;
     defender.shake = 0.22;
-    pushLog(attacker.name + " 攻击，造成 " + d + " 点伤害！");
+    const verb = act.verb || "攻击";
+    pushLog(attacker.name + " " + verb + "，造成 " + d + " 点伤害！");
     if (global.Sound) Sound.hit();
     return d;
   }
 
-  // 战车受击：伤害先扣装甲片，溢出部分再扣 HP
-  function damageTank(foe, tank) {
-    const raw = foe.atk - 1 + rnd(-1.5, 1.5);
+  // 战车受击：先判定闪避（火控 C 装置闪避加成）；未闪避时伤害先扣装甲片，溢出部分再扣 HP
+  function damageTank(foe, tank, action) {
+    const DATA = global.GAME_DATA;
+    const act = action || global.GAME_DATA.enemyActions.normal;
+    const dodge = DATA.tankDodgeBonus(tank);
+    const dodgeChance = dodge * 0.03;
+    if (Math.random() < dodgeChance) {
+      pushLog(tank.name + " 规避了来袭攻击！");
+      tank.flash = 0.28;
+      tank.shake = 0.12;
+      return;
+    }
+    const raw = foe.atk + (act.bonusAtk || 0) - 1 + rnd(-1.5, 1.5);
     let d = Math.max(1, Math.round(raw));
     const absorbed = Math.min(tank.armor, d);
     tank.armor -= absorbed;
@@ -149,39 +187,166 @@
       if (mainId) acts.push({ type: 'tankAttack', actor: t, weaponId: mainId, slot: 'main', target: target, delay: 0.55 });
       const subId = t.weapons.sub;
       if (subId) acts.push({ type: 'tankAttack', actor: t, weaponId: subId, slot: 'sub', target: target, delay: 0.8 });
+      const seId = t.weapons.se;
+      if (seId) acts.push({ type: 'tankAttack', actor: t, weaponId: seId, slot: 'se', target: target, delay: 1.0 });
     }
     if (d.hp > 0) acts.push({ type: 'attack', actor: d, target: target, delay: 1.05 });
     Battle.phase = 'player';
     enqueue(acts);
   }
 
+  /* ---------- 技能 ---------- */
+  function skillUsable(skillId) {
+    const DATA = global.GAME_DATA;
+    const sk = DATA.skills[skillId];
+    if (!sk) return false;
+    const h = Battle.state.hunter;
+    if (sk.owner === 'hunter' && h.hp <= 0) return false;
+    if (h.level < sk.minLevel) return false;
+    if ((Battle.cooldowns[skillId] || 0) > 0) return false;
+    return true;
+  }
+
+  // 按技能定义顺序返回当前第一个可用技能 id；无可用返回 null
+  function pickUsableSkill() {
+    const DATA = global.GAME_DATA;
+    const ids = Object.keys(DATA.skills);
+    for (let i = 0; i < ids.length; i++) {
+      if (skillUsable(ids[i])) return ids[i];
+    }
+    return null;
+  }
+
+  function commandSkill(skillId) {
+    const DATA = global.GAME_DATA;
+    const foes = aliveEnemies();
+    if (!foes.length) return;
+    const h = Battle.state.hunter;
+    const skId = (skillId && skillUsable(skillId)) ? skillId : pickUsableSkill();
+    const sk = skId ? DATA.skills[skId] : null;
+    if (!sk) {
+      const lockedId = Object.keys(DATA.skills).find(function (id) { return DATA.skills[id].owner === 'hunter'; });
+      const locked = lockedId ? DATA.skills[lockedId] : null;
+      if (locked) {
+        if (locked.owner === 'hunter' && h.level < locked.minLevel) pushLog("等级不足，尚未解锁「" + locked.name + "」。");
+        else pushLog("「" + locked.name + "」冷却中，暂无法使用。");
+      } else {
+        pushLog("当前无法使用技能。");
+      }
+      return;
+    }
+    const target = foes[0];
+    const acts = [];
+    if (sk.effect === 'heal') {
+      const walkers = aliveParty().filter(function (m) { return !m.isTank; });
+      const healTarget = walkers.slice().sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; })[0];
+      if (!healTarget) { pushLog("没有可急救的步行队员。"); return; }
+      acts.push({ type: 'skillHeal', actor: h, target: healTarget, skillId: skId, delay: 0.35 });
+    } else {
+      acts.push({ type: 'skill', actor: h, target: target, skillId: skId, delay: 0.35 });
+    }
+    // 战车与猎犬照常普通攻击
+    const t = Battle.state.tank, d = Battle.state.dog;
+    if (t.aboard && !t.broken) {
+      const mainId = t.weapons.main;
+      if (mainId) acts.push({ type: 'tankAttack', actor: t, weaponId: mainId, slot: 'main', target: target, delay: 0.55 });
+      const subId = t.weapons.sub;
+      if (subId) acts.push({ type: 'tankAttack', actor: t, weaponId: subId, slot: 'sub', target: target, delay: 0.8 });
+      const seId = t.weapons.se;
+      if (seId) acts.push({ type: 'tankAttack', actor: t, weaponId: seId, slot: 'se', target: target, delay: 1.0 });
+    }
+    if (d.hp > 0) acts.push({ type: 'attack', actor: d, target: target, delay: 1.05 });
+    Battle.cooldowns[skId] = sk.cooldown;
+    Battle.phase = 'player';
+    enqueue(acts);
+  }
+
+  function skillAttack(a) {
+    const DATA = global.GAME_DATA;
+    const sk = DATA.skills[a.skillId];
+    if (!sk) return;
+    if (sk.effect === 'heal') {
+      const target = a.target;
+      const heal = Math.min(sk.heal, Math.max(0, target.maxHp - target.hp));
+      target.hp += heal;
+      pushLog(a.actor.name + " 使出「" + sk.name + "」，" + target.name + " 恢复 " + heal + " HP。");
+      if (global.Sound) Sound.heal();
+      return;
+    }
+    if (sk.target === 'all') {
+      aliveEnemies().forEach(function (foe) {
+        damage(a.actor, foe, true, { bonusAtk: sk.bonusAtk, verb: "使出「" + sk.name + "」" });
+      });
+    } else {
+      damage(a.actor, a.target, true, { bonusAtk: sk.bonusAtk, verb: "使出「" + sk.name + "」" });
+    }
+  }
+
+  /* ---------- 防御 ---------- */
+  function commandDefend() {
+    const h = Battle.state.hunter, d = Battle.state.dog, t = Battle.state.tank;
+    if (h.hp > 0) Battle.guarding[memberKey(h)] = true;
+    if (d.hp > 0) Battle.guarding[memberKey(d)] = true;
+    if (t.aboard && !t.broken) Battle.guarding[memberKey(t)] = true;
+    pushLog("队伍摆出防御姿态，本回合受伤减轻。");
+    Battle.phase = 'enemy';
+    enqueue([]);
+    scheduleEnemyTurn();
+  }
+
   function tankAttack(a) {
-    const tw = global.GAME_DATA.tankWeapons[a.weaponId];
+    const DATA = global.GAME_DATA;
+    const tw = DATA.tankWeapons[a.weaponId];
     a.actor._weaponId = a.weaponId;
-    const raw = tw.atk - effDef(a.target) / 2 + rnd(-1.5, 1.5);
-    const d = Math.max(1, Math.round(raw));
+    // 火控 C 装置：命中加成折算为小幅固定攻击稳定值；暴击率 = 基础 5% + 改装暴击百分点
+    const acc = DATA.tankAccuracy(a.actor);
+    const critBonus = DATA.tankCritBonus(a.actor);
+    const raw = tw.atk - effDef(a.target) / 2 + acc * 0.5 + rnd(-1.5, 1.5);
+    let d = Math.max(1, Math.round(raw));
+    const crit = Math.random() < (0.05 + critBonus / 100);
+    if (crit) d = Math.max(1, Math.round(d * 1.5));
     a.target.hp = Math.max(0, a.target.hp - d);
     a.target.flash = 0.28;
     a.target.shake = 0.22;
-    const verb = a.slot === 'main' ? "主炮炮击" : "机枪扫射";
-    pushLog(a.actor.name + " " + verb + "，造成 " + d + " 点伤害！");
+    const verb = a.slot === 'main' ? "主炮炮击" : (a.slot === 'se' ? "导弹轰击" : "机枪扫射");
+    pushLog(a.actor.name + " " + verb + (crit ? "（暴击）" : "") + "，造成 " + d + " 点伤害！");
     if (global.Sound) Sound.cannon();
   }
 
-  function commandItem() {
+  function usableItemKeys() {
     const items = Battle.state.items;
-    const keys = Object.keys(items).filter(function (k) { return items[k] > 0; });
+    return Object.keys(items).filter(function (k) { return items[k] > 0 && global.GAME_DATA.items[k]; });
+  }
+
+  // 为消耗品选择目标：战车类道具取当前出战战车；回血取最残步行队员；解异常取处于异常的步行队员
+  function pickItemTarget(def) {
+    if (def.target === 'tank') return tankUnit();
+    const walkers = aliveParty().filter(function (m) { return !m.isTank; });
+    if (def.effect === 'cure') {
+      const afflicted = walkers.find(function (m) {
+        const st = Battle.status[memberKey(m)];
+        return st && st.defDown > 0;
+      });
+      return afflicted || walkers[0] || null;
+    }
+    return walkers.slice().sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; })[0] || null;
+  }
+
+  function commandItem(itemId) {
+    const st = Battle.state, items = st.items;
+    const keys = usableItemKeys();
     if (!keys.length) { pushLog("没有可用道具了。"); return; }
-    const alive = aliveParty().filter(function (m) { return !m.isTank; });
-    if (!alive.length) return;
-    if (alive.every(function (m) { return m.hp >= m.maxHp; })) { pushLog("队伍状态良好，无需治疗。"); return; }
-    // 治疗最受伤的存活成员
-    const wounded = alive.sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; })[0];
-    const def = global.GAME_DATA.items[keys[0]];
-    items[keys[0]] -= 1;
-    const heal = Math.min(def.heal, wounded.maxHp - wounded.hp);
-    wounded.hp += heal;
-    pushLog(wounded.name + " 使用" + def.name + "，恢复 " + heal + " HP。");
+    // 未指定道具时取第一件；指定道具库存不足则回落第一件
+    const chosen = (itemId && items[itemId] > 0) ? itemId : keys[0];
+    const def = global.GAME_DATA.items[chosen];
+    if (!def) { pushLog("无效道具。"); return; }
+    const target = pickItemTarget(def);
+    const ctx = { status: Battle.status, unitKey: target ? memberKey(target) : null };
+    const res = global.GAME_DATA.applyConsumable(st, chosen, target, ctx);
+    if (!res.ok) { pushLog(res.message); return; }
+    items[chosen] -= 1;
+    if (items[chosen] <= 0) delete items[chosen];
+    pushLog(res.message);
     if (global.Sound) Sound.heal();
     Battle.itemOpen = false;
     Battle.phase = 'enemy';
@@ -203,22 +368,42 @@
     }
   }
 
+  function pickEnemyAction(foe) {
+    const DATA = global.GAME_DATA;
+    const table = [DATA.enemyActions.normal, DATA.enemyActions.strong];
+    const total = table.reduce(function (s, a) { return s + a.weight; }, 0);
+    let roll = Math.random() * total;
+    for (let i = 0; i < table.length; i++) {
+      roll -= table[i].weight;
+      if (roll <= 0) return table[i];
+    }
+    return table[0];
+  }
+
   function scheduleEnemyTurn() {
     const foes = aliveEnemies();
     const focus = pickFocusTarget(aliveParty());
     const acts = [];
     foes.forEach(function (foe, i) {
       const target = (focus && focus.hp > 0) ? focus : pickFocusTarget(aliveParty());
-      acts.push({ type: 'enemyAttack', actor: foe, target: target, delay: 0.4 + i * 0.6 });
+      const action = pickEnemyAction(foe);
+      acts.push({ type: 'enemyAttack', actor: foe, target: target, action: action, delay: 0.4 + i * 0.6 });
     });
     enqueue(acts);
   }
 
-  function enemyAttack(foe, target) {
+  function enemyAttack(foe, target, action) {
     if (!target || target.hp <= 0) target = pickFocusTarget(aliveParty());
     if (!target) return;
-    if (target.isTank) damageTank(foe, target);
-    else damage(foe, target, false);
+    const act = action || global.GAME_DATA.enemyActions.normal;
+    if (target.isTank) damageTank(foe, target, act);
+    else damage(foe, target, false, { bonusAtk: act.bonusAtk, verb: act.name });
+    // 强攻附带简单减防异常：持续 1 回合
+    if (act.kind === 'strong' && !target.isTank) {
+      const key = memberKey(target);
+      Battle.status[key] = Battle.status[key] || {};
+      Battle.status[key].defDown = 1;
+    }
   }
 
   function checkEnd() {
@@ -240,18 +425,66 @@
   function finishWin() {
     const st = Battle.state;
     let xp = 0, gold = 0;
-    Battle.enemies.forEach(function (e) { xp += e.def.xp; gold += e.def.gold; });
+    Battle.enemies.forEach(function (e) { xp += e.enemyDef.xp; gold += e.enemyDef.gold; });
     const upsH = global.GAME_DATA.xpFor(st.hunter, xp);
     const upsD = global.GAME_DATA.xpFor(st.dog, Math.floor(xp / 2));
     st.hunter.money += gold;
     st.kills += Battle.enemies.length;
-    const boss = Battle.enemies.some(function (e) { return e.def.boss; });
+    const boss = Battle.enemies.some(function (e) { return e.enemyDef.boss; });
     if (boss) st.flags.bossDefeated = true;
-    Battle.result = { outcome: 'win', xp: xp, gold: gold, upsH: upsH, upsD: upsD, boss: boss };
+    // 赏金首击败记录写入存档
+    if (!st.bounties || typeof st.bounties !== 'object') st.bounties = {};
+    Battle.enemies.forEach(function (e) {
+      if (e.enemyDef.bounty) st.bounties[e.id] = true;
+    });
+
+    /* ---------- 掉落结算：概率掉落入背包；Boss 固定奖励必定入账 ----------
+       只写 items / gear / money，不触碰 flags、bounties、kills 与任务阶段。 */
+    const loot = { items: {}, gear: {}, gold: 0 };
+    Battle.enemies.forEach(function (e) {
+      let drop;
+      if (e.enemyDef.fixedReward) drop = global.GAME_DATA.settleFixedReward(e.enemyDef);
+      else drop = global.GAME_DATA.rollDrops(e.enemyDef);
+      Object.keys(drop.items).forEach(function (id) {
+        loot.items[id] = (loot.items[id] || 0) + drop.items[id];
+        st.items[id] = (st.items[id] || 0) + drop.items[id];
+      });
+      Object.keys(drop.gear).forEach(function (id) {
+        loot.gear[id] = (loot.gear[id] || 0) + drop.gear[id];
+        st.gear[id] = (st.gear[id] || 0) + drop.gear[id];
+      });
+      loot.gold += drop.gold;
+    });
+    st.hunter.money += loot.gold;
+
+    Battle.result = {
+      outcome: 'win', xp: xp, gold: gold, upsH: upsH, upsD: upsD,
+      boss: boss, bounties: Object.keys(st.bounties), loot: loot,
+      enemyIds: Battle.enemies.map(function (e) { return e.id; })
+    };
     Battle.phase = 'ending';
     Battle.timer = 0.9;
+    const lootLines = [];
+    Object.keys(loot.items).forEach(function (id) { lootLines.push(global.GAME_DATA.items[id].name + "×" + loot.items[id]); });
+    Object.keys(loot.gear).forEach(function (id) { lootLines.push(global.GAME_DATA.gear[id].name + "×" + loot.gear[id]); });
+    if (loot.gold > 0) lootLines.push(loot.gold + " G");
     pushLog("战斗胜利！获得 " + xp + " 经验、" + gold + " G。");
+    if (lootLines.length) pushLog("战利品：" + lootLines.join("、") + "。");
     if (global.Sound) Sound.victory();
+  }
+
+  function endRound() {
+    // 回合结束：清除本回合防御标记；冷却与异常回合数递减
+    Battle.guarding = {};
+    Object.keys(Battle.cooldowns).forEach(function (k) {
+      if (Battle.cooldowns[k] > 0) Battle.cooldowns[k] -= 1;
+    });
+    Object.keys(Battle.status).forEach(function (key) {
+      const st = Battle.status[key];
+      if (st.defDown > 0) st.defDown -= 1;
+      if (st.defDown <= 0) delete Battle.status[key];
+    });
+    Battle.round += 1;
   }
 
   function update(dt) {
@@ -280,10 +513,12 @@
       if (Battle.timer <= 0) {
         if (head.type === 'attack') {
           damage(head.actor, head.target, true);
+        } else if (head.type === 'skill' || head.type === 'skillHeal') {
+          skillAttack(head);
         } else if (head.type === 'tankAttack') {
           tankAttack(head);
         } else if (head.type === 'enemyAttack') {
-          enemyAttack(head.actor, head.target);
+          enemyAttack(head.actor, head.target, head.action);
         }
         Battle.queue.shift();
         if (checkEnd()) return;
@@ -292,6 +527,7 @@
           Battle.phase = 'enemy';
           scheduleEnemyTurn();
         } else if (Battle.phase === 'enemy') {
+          endRound();
           Battle.phase = 'menu';
           Battle.itemOpen = false;
         }
@@ -300,21 +536,26 @@
     }
   }
 
+  function uiSound(name) { if (global.Sound && global.Sound[name]) global.Sound[name](); }
+
   function handleKey(key) {
     if (!Battle.active || Battle.phase !== 'menu') return;
     if (Battle.itemOpen) {
-      if (key === 'Escape') { Battle.itemOpen = false; return; }
-      if (key === 'Enter' || key === ' ') { commandItem(); }
+      if (key === 'Escape') { uiSound('cancel'); Battle.itemOpen = false; return; }
+      if (key === 'Enter' || key === ' ') { uiSound('confirm'); commandItem(); }
       return;
     }
-    if (key === 'ArrowUp' || key === 'KeyW') Battle.menuIndex = (Battle.menuIndex + MENU.length - 1) % MENU.length;
-    else if (key === 'ArrowDown' || key === 'KeyS') Battle.menuIndex = (Battle.menuIndex + 1) % MENU.length;
+    if (key === 'ArrowUp' || key === 'KeyW') { Battle.menuIndex = (Battle.menuIndex + MENU.length - 1) % MENU.length; uiSound('cursor'); }
+    else if (key === 'ArrowDown' || key === 'KeyS') { Battle.menuIndex = (Battle.menuIndex + 1) % MENU.length; uiSound('cursor'); }
     else if (key === 'Enter' || key === ' ') {
       const c = MENU[Battle.menuIndex];
+      uiSound('confirm');
       if (c === '攻击') commandAttack();
+      else if (c === '技能') commandSkill();
+      else if (c === '防御') commandDefend();
       else if (c === '道具') {
-        const keys = Object.keys(Battle.state.items).filter(function (k) { return Battle.state.items[k] > 0; });
-        if (keys.length) Battle.itemOpen = true; else pushLog("没有可用道具了。");
+        const keys = usableItemKeys();
+        if (keys.length) Battle.itemOpen = true; else { pushLog("没有可用道具了。"); uiSound('error'); }
       }
       else commandFlee();
     }
@@ -379,14 +620,14 @@
 
     // 敌方
     Battle.enemies.forEach(function (e, i) {
-      const scale = e.def.boss ? 4 : 3;
+      const scale = e.enemyDef.boss ? 4 : 3;
       const ex = 268 + i * 20, ey = 66;
       if (e.shake > 0) ctx.translate(rnd(-2, 2), 0);
       ctx.fillStyle = 'rgba(0,0,0,.35)';
       ctx.beginPath(); ctx.ellipse(ex + 20, ey + 42, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
       const sprite = SPRITES.get(e.sprite);
       SPRITES.draw(ctx, sprite, ex, ey, scale, true);
-      if (e.flash > 0) {
+      if (e.flash > 0 && sprite) {
         ctx.globalAlpha = 0.5; ctx.fillStyle = '#fff';
         ctx.fillRect(ex, ey, sprite.width * scale, sprite.height * scale);
         ctx.globalAlpha = 1;
@@ -407,26 +648,30 @@
     // 指令按钮
     Battle.buttons = [];
     const bx = 244, by = 146, bw = 128, bh = 18, gap = 5;
+    const anySkill = Object.keys(global.GAME_DATA.skills).some(skillUsable);
     if (!Battle.itemOpen) {
       MENU.forEach(function (label, i) {
         const rect = [bx, by + i * (bh + gap), bw, bh];
         const sel = i === Battle.menuIndex;
+        const disabled = label === '技能' && !anySkill;
         ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
         ctx.fillRect(rect[0], rect[1], rect[2], rect[3]);
         ctx.strokeStyle = '#3d4647'; ctx.strokeRect(rect[0], rect[1], rect[2], rect[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
+        ctx.fillStyle = disabled ? '#6b6455' : (sel ? '#1b1f20' : '#e8dcc4');
         ctx.fillText(label, rect[0] + 10, rect[1] + 14);
         Battle.buttons.push({ rect: rect, action: function () {
           Battle.menuIndex = i;
           if (label === '攻击') commandAttack();
+          else if (label === '技能') commandSkill();
+          else if (label === '防御') commandDefend();
           else if (label === '道具') {
-            const keys = Object.keys(Battle.state.items).filter(function (k) { return Battle.state.items[k] > 0; });
+            const keys = usableItemKeys();
             if (keys.length) Battle.itemOpen = true; else pushLog("没有可用道具了。");
           } else commandFlee();
         }});
       });
     } else {
-      const keys = Object.keys(st.items).filter(function (k) { return st.items[k] > 0; });
+      const keys = usableItemKeys();
       keys.forEach(function (k, i) {
         const def = global.GAME_DATA.items[k];
         const rect = [bx, by + i * (bh + gap), bw, bh];
@@ -434,7 +679,7 @@
         ctx.strokeStyle = '#3d4647'; ctx.strokeRect(rect[0], rect[1], rect[2], rect[3]);
         ctx.fillStyle = '#e8dcc4';
         ctx.fillText(def.name + " ×" + st.items[k], rect[0] + 10, rect[1] + 14);
-        Battle.buttons.push({ rect: rect, action: commandItem });
+        Battle.buttons.push({ rect: rect, action: function () { commandItem(k); } });
       });
       const cancel = [bx, by + keys.length * (bh + gap), bw, bh];
       ctx.fillStyle = '#2d3435'; ctx.fillRect(cancel[0], cancel[1], cancel[2], cancel[3]);
@@ -477,4 +722,13 @@
   Battle.damage = damage;
   Battle.damageTank = damageTank;
   Battle.pickFocusTarget = pickFocusTarget;
+  Battle.skillUsable = skillUsable;
+  Battle.pickUsableSkill = pickUsableSkill;
+  Battle.skillAttack = skillAttack;
+  Battle.commandDefend = commandDefend;
+  Battle.commandSkill = commandSkill;
+  Battle.commandItem = commandItem;
+  Battle.endRound = endRound;
+  Battle.pickEnemyAction = pickEnemyAction;
+  Battle.memberKey = memberKey;
 })(window);
