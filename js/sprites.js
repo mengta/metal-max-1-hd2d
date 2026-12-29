@@ -146,6 +146,19 @@
         "M..D...D..M."
       ]
     },
+    en_cutter: {
+      pal: { B: '#6b5a3a', D: '#3d3423', L: '#c98d4b', E: '#7fb7b8', M: '#b3a88d' },
+      rows: [
+        "....MMMM....",
+        "..MBBBBBBM..",
+        ".MBEBBBBEBM.",
+        ".MBBBBBBBBM.",
+        "M.BBDDDBB.M.",
+        "M..BBBBB..M.",
+        "M..B...B..M.",
+        "M..D...D..M."
+      ]
+    },
     en_boss: {
       pal: { B: '#5e6b57', D: '#2d3435', L: '#c98d4b', E: '#e89a4a', M: '#3c4a52', R: '#8a4b2e' },
       rows: [
