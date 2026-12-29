@@ -23,6 +23,9 @@ body{
   box-shadow:0 12px 40px rgba(0,0,0,.55);
   image-rendering:pixelated;
   image-rendering:crisp-edges;
+  outline:none;
+  -webkit-user-select:none;user-select:none;
 }
-#hint{color:var(--muted);font-size:13px;letter-spacing:.5px}
+#game:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px rgba(232,154,74,.35),0 12px 40px rgba(0,0,0,.55)}
+#hint{color:var(--muted);font-size:13px;letter-spacing:.5px;line-height:1.6;text-align:center;max-width:768px}
 @media(max-width:640px){ #hint{font-size:11px;text-align:center} }
