@@ -11,12 +11,17 @@ body{
   color:var(--text);
   font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
   display:flex;align-items:center;justify-content:center;flex-direction:column;
-  min-height:100%;padding:24px;
+  min-height:100%;padding:16px;
+  touch-action:manipulation;
+  overscroll-behavior:none;
+  -webkit-text-size-adjust:100%;
 }
-#stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+#stage{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;max-width:768px}
 #game{
-  width:min(96vw, 768px);
+  /* 内部逻辑分辨率固定 384×216，CSS 按视口宽度 / 高度等比缩放，不裁切画面 */
+  width:min(96vw, 768px, calc((100dvh - 170px) * 16 / 9));
   aspect-ratio:16/9;
+  height:auto;
   background:#111;
   border:1px solid var(--line);
   border-radius:12px;
@@ -24,8 +29,57 @@ body{
   image-rendering:pixelated;
   image-rendering:crisp-edges;
   outline:none;
+  touch-action:none;
   -webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
 }
 #game:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px rgba(232,154,74,.35),0 12px 40px rgba(0,0,0,.55)}
 #hint{color:var(--muted);font-size:13px;letter-spacing:.5px;line-height:1.6;text-align:center;max-width:768px}
-@media(max-width:640px){ #hint{font-size:11px;text-align:center} }
+
+/* ---------- 触屏方向控制（仅触屏环境显示；桌面端保持隐藏） ---------- */
+#touch-pad{display:none;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:420px}
+body.touch #touch-pad{display:flex}
+.pad-dpad{
+  display:grid;
+  grid-template-columns:repeat(3,52px);
+  grid-template-rows:repeat(3,52px);
+  gap:6px;
+}
+.pad-actions{display:flex;flex-direction:column;gap:10px}
+.tbtn{
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel2);
+  color:var(--text);
+  font-family:inherit;
+  font-size:15px;
+  min-width:52px;min-height:52px;
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  display:flex;align-items:center;justify-content:center;
+}
+.tbtn:active{background:var(--sand);color:#1b1f20}
+.t-up{grid-column:2;grid-row:1}
+.t-left{grid-column:1;grid-row:2}
+.t-right{grid-column:3;grid-row:2}
+.t-down{grid-column:2;grid-row:3}
+.t-confirm{min-width:76px;min-height:52px}
+.t-menu{min-width:76px;min-height:52px}
+
+@media(max-width:640px){
+  body{padding:10px}
+  #hint{font-size:11px;text-align:center}
+  #game{width:min(96vw, calc((100dvh - 210px) * 16 / 9))}
+  .pad-dpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}
+  .tbtn{min-width:48px;min-height:48px;font-size:14px}
+}
+@media(max-height:380px) and (orientation:landscape){
+  body{padding:8px;flex-direction:row;gap:12px}
+  #stage{flex-direction:row;justify-content:center}
+  #game{width:min(70vh * 16 / 9, 768px, 96vw)}
+  #touch-pad{max-width:300px;gap:10px}
+  .pad-dpad{grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px)}
+  .tbtn{min-width:42px;min-height:42px}
+  #hint{display:none}
+}
