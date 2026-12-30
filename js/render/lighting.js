@@ -74,6 +74,16 @@
   }
 
   const Lighting = {
+    /* 像素阶梯接触阴影：按整数行填充，边缘保持硬像素，不做抗锯齿模糊 */
+    groundShadow: function (ctx, cx, cy, rx, ry, alpha) {
+      const r = Math.max(1, Math.round(ry));
+      ctx.fillStyle = 'rgba(12,9,5,' + (alpha == null ? 0.34 : alpha) + ')';
+      for (let dy = -r; dy <= r; dy++) {
+        const t = dy / (r + 0.5);
+        const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - t * t)));
+        if (w > 0) ctx.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2, 1);
+      }
+    },
     /* 光源列表在每帧开始时清空，由场景注册 */
     beginFrame: function () { lights.length = 0; },
     add: function (light) {

@@ -833,25 +833,40 @@
     ctx.fillStyle = color; ctx.fillRect(x + 1, y + 1, (w - 2) * Math.max(0, Math.min(1, ratio)), 4);
   }
 
+  function groundShadow(ctx, cx, cy, rx, ry, a) {
+    if (global.Lighting && global.Lighting.groundShadow) {
+      global.Lighting.groundShadow(ctx, cx, cy, rx, ry, a);
+      return;
+    }
+    ctx.fillStyle = 'rgba(12,9,5,' + a + ')';
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
   function render(ctx) {
     const st = Battle.state;
     const mapTheme = global.MAPS.get(st.map).theme;
     themeBg(ctx, mapTheme);
+    // 统一光照层接入：战斗背景只应用主题环境光（点光源 / 炮击光照由第三轮注册）
+    if (global.Lighting) {
+      global.Lighting.beginFrame();
+      global.Lighting.render(ctx, { theme: mapTheme, camX: 0, camY: 0, time: Battle.elapsed });
+    }
 
-    // 我方
+    // 我方（描边精灵：基准图在描边画布内偏移 1px；投影按基座宽高匹配）
     const h = st.hunter, d = st.dog, t = st.tank;
     const hx = 64, hy = 104;
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.beginPath(); ctx.ellipse(hx + 18, hy + 40, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
     if (t.aboard && !t.broken) {
-      SPRITES.draw(ctx, SPRITES.get('tank'), hx - 6, hy + 12, 3, false);
+      groundShadow(ctx, hx + 17, hy + 39, 35, 7, 0.20);
+      groundShadow(ctx, hx + 17, hy + 39, 29, 5, 0.34);
+      SPRITES.draw(ctx, SPRITES.get('tank'), hx - 16, hy - 5, 3, false);
     } else {
-      SPRITES.draw(ctx, SPRITES.get('hunter'), hx, hy, 3, false);
+      groundShadow(ctx, hx + 18, hy + 40, 22, 6, 0.18);
+      groundShadow(ctx, hx + 18, hy + 40, 17, 4, 0.34);
+      SPRITES.draw(ctx, SPRITES.get('hunter'), hx - 3, hy - 3, 3, false);
     }
     if (d.hp > 0) {
-      ctx.fillStyle = 'rgba(0,0,0,.3)';
-      ctx.beginPath(); ctx.ellipse(36, hy + 42, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-      SPRITES.draw(ctx, SPRITES.get('dog'), 24, hy + 28, 2, false);
+      groundShadow(ctx, 34, hy + 42, 15, 5, 0.28);
+      SPRITES.draw(ctx, SPRITES.get('dog'), 20, hy + 26, 2, false);
     }
     drawMemberPanel(ctx, h, 12, 12, 'left');
     if (d.hp > 0) drawMemberPanel(ctx, d, 12, 40, 'left');

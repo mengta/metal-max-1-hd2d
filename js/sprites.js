@@ -1,4 +1,9 @@
-/* sprites.js — 原创像素精灵（程序化绘制，不使用任何原作图片） */
+/* sprites.js — 原创像素精灵（程序化绘制，不使用任何原作图片）
+ *
+ * 第二轮：主角 / 猎犬 / 战车重绘为多色阶像素精灵，并生成 1px 深色描边版本，
+ * 保持像素硬边（非模糊），用于提高在沙地/城镇背景上的轮廓辨识度。
+ * 敌方精灵保持原样，留待第三轮战斗视觉升级统一处理。
+ */
 (function (global) {
   'use strict';
 
@@ -17,20 +22,50 @@
     return c;
   }
 
+  // 在精灵四周补 1px 深色描边：输出画布尺寸为 (w+2) × (h+2)，原图偏移 (1,1)
+  function withOutline(src, color) {
+    const w = src.width + 2, h = src.height + 2;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const sd = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+    function alphaAt(x, y) {
+      if (x < 0 || y < 0 || x >= src.width || y >= src.height) return 0;
+      return sd[(y * src.width + x) * 4 + 3];
+    }
+    g.fillStyle = color;
+    for (let y = -1; y <= src.height; y++) {
+      for (let x = -1; x <= src.width; x++) {
+        if (alphaAt(x, y) > 0) continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) {
+          for (let dx = -1; dx <= 1 && !near; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            if (alphaAt(x + dx, y + dy) > 0) near = true;
+          }
+        }
+        if (near) g.fillRect(x + 1, y + 1, 1, 1);
+      }
+    }
+    g.drawImage(src, 1, 1);
+    return c;
+  }
+
+  /* ---------- 主角：12×14 基准 + 1px 描边 => 14×16 ---------- */
   const hunterPal = {
-    H: '#8a4b2e', F: '#e6d3b3', E: '#1b1f20', C: '#c98d4b',
+    H: '#8a4b2e', F: '#e6d3b3', E: '#1b1f20', C: '#c98d4b', c: '#e6ae62',
     D: '#8a4b2e', B: '#3c4a52', L: '#5e6b57', O: '#2b2620'
   };
   const hunterRows = [
     "....HHHH....",
     "...HHHHHH...",
-    "...HFFFFH...",
-    "...FEFFEF...",
+    "..HHFFFFHH..",
+    "..HFEFFEFH..",
     "...FFFFFF...",
     "....FFFF....",
     "..CCCCCCCC..",
     ".CCCCCCCCCC.",
-    ".CCCDCCCDCC.",
+    ".CcCDCCCDcC.",
     "..BBBBBBBB..",
     "..LLL..LLL..",
     "..LLL..LLL..",
@@ -38,32 +73,44 @@
     "............"
   ];
 
-  const dogPal = { D: '#8a6b4b', F: '#e6d3b3', E: '#1b1f20', L: '#5e6b57', O: '#2b2620' };
+  /* ---------- 猎犬：12×8 基准 + 1px 描边 => 14×10 ---------- */
+  const dogPal = { D: '#8a6b4b', G: '#b08a62', F: '#e6d3b3', E: '#1b1f20', L: '#5e6b57', O: '#2b2620' };
   const dogRows = [
     "..DD........",
     ".DDDD....DD.",
     ".DFFDFFFFDD.",
     ".DFEFFEFFFD.",
-    "..FFFFFFFF..",
+    "..GGGGGGGG..",
     "...DDDDDD...",
     "..LLL..LLL..",
     "..OO...OO..."
   ];
 
-  // 战车精灵：车体 B / 暗部 D / 炮塔 T / 炮管 M / 履带 L / 轮 O（全部程序化原创像素）
+  /* ---------- 战车：22×14 基准 + 1px 描边 => 24×16 ----------
+   * 车体装甲 M/L/H 三阶 + 高光 ; 履带 T/R/W ; 炮塔 A/B 钢青 ; 主炮 C/c + 炮口制退器 E ;
+   * 副炮 X（锈褐短管，位于炮塔顶部，与主炮形成明确区分）
+   */
   const tankPal = {
-    B: '#5e6b57', D: '#3d463a', T: '#3c4a52', M: '#b3a88d', L: '#2b2620', O: '#1b1f20'
+    A: '#4f6068', B: '#7a8d95', X: '#b06a3e',
+    c: '#6b7f86', C: '#3a474e', E: '#c9b089',
+    M: '#5e6b57', L: '#7f8f77', H: '#3f4a3f', D: '#262d28',
+    T: '#21261f', R: '#4a5447', W: '#6d7a6b'
   };
   const tankRows = [
-    "......TTTT......",
-    ".....TTTTTT.....",
-    ".....TTTTMMMM...",
-    "....BBBBBBBBBB..",
-    ".BBBBBBBBBBBBBBB",
-    "BDBBBBBBBBBBBBBD",
-    ".LLLLLLLLLLLLLLL",
-    ".LOLLOLLOLLOLLOL",
-    "................"
+    ".......AAAXXXXXX......",
+    "......BAAAAAAB........",
+    ".....BAAAAAAAABccCCEEE",
+    ".....BAAMMMMAABCCCCEEE",
+    "...HHHMMMMMMMMMMHHH...",
+    "..DLLMMMMMMMMMMMMLLD..",
+    ".DMMLLMMMMMMMMLLMMMMD.",
+    "DMMMMMLLMMMMMMLLMMMMMD",
+    ".DHHHHHHHHHHHHHHHHHHD.",
+    "..DDDDDDDDDDDDDDDDDD..",
+    ".TTTTTTTTTTTTTTTTTTTT.",
+    ".TRRWTRRWTRRWTRRWTRRW.",
+    ".TWRRTWRRTWRRTWRRTWRR.",
+    "..TTTTTTTTTTTTTTTTTT.."
   ];
 
   // 敌人精灵：B 身体主色，D 暗部，L 高光/眼睛，M 金属色，E 眼
@@ -177,11 +224,12 @@
     }
   };
 
+  const OUTLINE = '#1a1510';
   const cache = {};
   function build() {
-    cache.hunter = makeSprite(hunterRows, hunterPal);
-    cache.dog = makeSprite(dogRows, dogPal);
-    cache.tank = makeSprite(tankRows, tankPal);
+    cache.hunter = withOutline(makeSprite(hunterRows, hunterPal), OUTLINE);
+    cache.dog = withOutline(makeSprite(dogRows, dogPal), OUTLINE);
+    cache.tank = withOutline(makeSprite(tankRows, tankPal), OUTLINE);
     Object.keys(enemyDefs).forEach(function (name) {
       const d = enemyDefs[name];
       cache[name] = makeSprite(d.rows, d.pal);
@@ -205,6 +253,7 @@
   global.SPRITES = {
     init: build,
     get: function (name) { return cache[name] || null; },
-    draw: draw
+    draw: draw,
+    outline: OUTLINE
   };
 })(window);

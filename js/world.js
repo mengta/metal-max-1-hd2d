@@ -25,6 +25,7 @@
     garage: { open: false, page: 'main', index: 0, weaponIndex: 0, chassisIndex: 0, modIndex: 0 },
     shop: { open: false, mode: 'buy', page: 0, index: 0 }, // mode: buy 购买 | sell 出售
     innCooldown: false,
+    mountFx: null,           // 乘骑 / 下车短过渡：{ t, dur, mode }
     _time: 0,
     _cam: { x: 0, y: 0 }
   };
@@ -230,6 +231,7 @@
     World.currentSlot = (typeof state.currentSlot === 'number') ? state.currentSlot : 0;
     loadMap(state.map, state.x, state.y);
     World._time = 0;
+    World.mountFx = null;
     World.dialog = null;
     World.menuOpen = false;
     World.garage.open = false;
@@ -407,6 +409,16 @@
       return;
     }
     t.aboard = !t.aboard;
+    // 乘骑 / 下车过渡反馈：短促扬尘 + 落地环 + 局部补光（不改变任何状态数值）
+    World.mountFx = { t: 0.24, dur: 0.24, mode: t.aboard ? 'mount' : 'dismount' };
+    if (global.Particles) {
+      const wx = World.x * TILE + 8, wy = World.y * TILE + 12;
+      global.Particles.configure(World.map.theme, st.map, World.map);
+      global.Particles.burst(wx, wy, 12, {
+        colors: ['#d8c39a', '#b89a6a', '#efe0bc'],
+        speed: 28, life: 0.42, size: 2, spread: 12, gravity: -4
+      });
+    }
     if (global.Sound) Sound.mount();
   }
 
@@ -1205,6 +1217,10 @@
   function update(dt) {
     if (!World.active) return;
     World._time += dt;
+    if (World.mountFx) {
+      World.mountFx.t -= dt;
+      if (World.mountFx.t <= 0) World.mountFx = null;
+    }
     if (World.moveLock) {
       World.moveTimer -= dt;
       if (World.moveTimer <= 0) arrive();
@@ -1302,35 +1318,57 @@
       renderLegacyTiles(ctx, theme, camX, camY);
     }
 
-    // 5-6 实体投影与实体
+    // 5-6 实体投影与实体（1px 描边精灵；基准图在描边画布内偏移 (1,1)）
     const px = (World.x - camX) * TILE, py = (World.y - camY) * TILE;
     const aboard = st.tank.aboard && !st.tank.broken;
+    const shadow = (global.Lighting && global.Lighting.groundShadow)
+      ? function (cx, cy, rx, ry, a) { global.Lighting.groundShadow(ctx, cx, cy, rx, ry, a); }
+      : function (cx, cy, rx, ry, a) {
+          ctx.fillStyle = 'rgba(12,9,5,' + a + ')';
+          ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        };
+    const moving = World.moveLock;
+    const stepBob = moving ? ((Math.floor(World._time * 20) & 1) ? -1 : 0) : 0;
+    const fx = World.mountFx;
+    const fxK = fx ? Math.max(0, fx.t / fx.dur) : 0;
+    const hop = fx ? -Math.round(2 * fxK) : 0;
     if (aboard) {
-      ctx.fillStyle = 'rgba(12,9,5,.34)';
-      ctx.beginPath(); ctx.ellipse(px + 8, py + 11, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(12,9,5,.20)';
-      ctx.beginPath(); ctx.ellipse(px + 10, py + 12, 13, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-      SPRITES.draw(ctx, SPRITES.get('tank'), px - 2, py - 2, 1, false);
+      shadow(px + 8, py + 13, 13, 4, 0.18);
+      shadow(px + 8, py + 13, 10, 3, 0.34);
+      SPRITES.draw(ctx, SPRITES.get('tank'), px - 4, py - 3 + hop + stepBob, 1, false);
     } else {
-      ctx.fillStyle = 'rgba(12,9,5,.36)';
-      ctx.beginPath(); ctx.ellipse(px + 8, py + 13, 8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(12,9,5,.18)';
-      ctx.beginPath(); ctx.ellipse(px + 9, py + 14, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-      SPRITES.draw(ctx, SPRITES.get('hunter'), px, py - 2, 1, false);
+      shadow(px + 6, py + 13, 10, 3, 0.16);
+      shadow(px + 6, py + 13, 7.5, 2.4, 0.34);
+      SPRITES.draw(ctx, SPRITES.get('hunter'), px - 1, py - 3 + hop + stepBob, 1, false);
     }
     if (st.dog.hp > 0) {
       const dx = World.dir.x !== 0 ? -World.dir.x * TILE : -TILE;
       const dpx = px + dx, dpy = py + 4;
-      ctx.fillStyle = 'rgba(12,9,5,.30)';
-      ctx.beginPath(); ctx.ellipse(dpx + 6, dpy + 9, 6, 2, 0, 0, Math.PI * 2); ctx.fill();
-      SPRITES.draw(ctx, SPRITES.get('dog'), dpx, dpy, 1, false);
+      const dbob = moving ? ((Math.floor(World._time * 20 + 0.5) & 1) ? -1 : 0) : 0;
+      shadow(dpx + 6, dpy + 9, 7, 2.4, 0.28);
+      SPRITES.draw(ctx, SPRITES.get('dog'), dpx - 1, dpy - 1 + dbob, 1, false);
+    }
+    // 乘骑 / 下车：像素尘环扩散（0.24s 后消失）
+    if (fx) {
+      const rx = 10 + (1 - fxK) * 9, ry = 4 + (1 - fxK) * 4;
+      ctx.fillStyle = 'rgba(236,214,168,' + (0.55 * fxK).toFixed(3) + ')';
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        ctx.fillRect(Math.round(px + 8 + Math.cos(a) * rx) - 1, Math.round(py + 12 + Math.sin(a) * ry), 2, 2);
+      }
     }
 
-    // 8 光照层（统一光源注册 + 环境光叠加）
+    // 8 光照层（统一光源注册 + 环境光叠加 + 战车头灯 / 乘骑补光）
     if (global.Lighting) {
       global.Lighting.beginFrame();
       if (env && env.lights) {
         for (let i = 0; i < env.lights.length; i++) global.Lighting.add(env.lights[i]);
+      }
+      if (aboard) {
+        global.Lighting.add({ x: World.x * TILE + 30, y: World.y * TILE + 10, radius: 26, color: '#ffd489', intensity: 0.15, flicker: 0.02 });
+      }
+      if (fx) {
+        global.Lighting.add({ x: World.x * TILE + 8, y: World.y * TILE + 12, radius: 38, color: '#ffe2a8', intensity: 0.26 * fxK });
       }
       global.Lighting.render(ctx, { theme: theme, camX: camX, camY: camY, time: World._time });
     }
