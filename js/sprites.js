@@ -86,31 +86,92 @@
     "..OO...OO..."
   ];
 
-  /* ---------- 战车：22×14 基准 + 1px 描边 => 24×16 ----------
-   * 车体装甲 M/L/H 三阶 + 高光 ; 履带 T/R/W ; 炮塔 A/B 钢青 ; 主炮 C/c + 炮口制退器 E ;
-   * 副炮 X（锈褐短管，位于炮塔顶部，与主炮形成明确区分）
+  /* ---------- 战车：24×16 基准 + 1px 描边 => 26×18 ----------
+   * 三种底盘独立像素：统一“上方偏左”主光源，装甲板亮/中/暗三阶 + 分缝铆钉，
+   * 负重轮 2×2（高光/胎面/暗毂），履带节距错位纹理，锈迹沿焊缝与下缘分布。
+   * scout：橄榄圆塔 + 塔顶机枪 + 天线 + 细长主炮（2px 炮管 + 炮口制退器）
    */
-  const tankPal = {
-    A: '#4f6068', B: '#7a8d95', X: '#b06a3e',
-    c: '#6b7f86', C: '#3a474e', E: '#c9b089',
-    M: '#5e6b57', L: '#7f8f77', H: '#3f4a3f', D: '#262d28',
-    T: '#21261f', R: '#4a5447', W: '#6d7a6b'
+  const tankScoutPal = {
+    n: '#23292b', A: '#8b9c89', B: '#64756a', C: '#45544a', K: '#55645a',
+    L: '#84947a', M: '#5e6b57', H: '#3d483e', D: '#232a25',
+    G: '#454f52', g: '#6b7679', E: '#c2a271', X: '#9c5c36', x: '#744428',
+    S: '#333b3e',
+    T: '#2a2f28', R: '#454e44', W: '#4d5750', U: '#5f6b61', V: '#262c25',
+    F: '#333d36', r: '#2a322c', P: '#3a4144', p: '#22282a', w: '#3a453c', o: '#2c3329'
   };
-  const tankRows = [
-    ".......AAAXXXXXX......",
-    "......BAAAAAAB........",
-    ".....BAAAAAAAABccCCEEE",
-    ".....BAAMMMMAABCCCCEEE",
-    "...HHHMMMMMMMMMMHHH...",
-    "..DLLMMMMMMMMMMMMLLD..",
-    ".DMMLLMMMMMMMMLLMMMMD.",
-    "DMMMMMLLMMMMMMLLMMMMMD",
-    ".DHHHHHHHHHHHHHHHHHHD.",
-    "..DDDDDDDDDDDDDDDDDD..",
-    ".TTTTTTTTTTTTTTTTTTTT.",
-    ".TRRWTRRWTRRWTRRWTRRW.",
-    ".TWRRTWRRTWRRTWRRTWRR.",
-    "..TTTTTTTTTTTTTTTTTT.."
+  const tankScoutRows = [
+    "...................n....",
+    "........ABKBBBBBA.Sn....",
+    ".......KABBBBBBBAgGGGEE.",
+    ".......CBBCBBBBBCgGGGEE.",
+    "......DHCCCCCCCCHD......",
+    ".....DMLLLLLLLLLLMD.....",
+    ".....DPpMMMMMMMMMMD.....",
+    ".....DMwwMMMMMMxxXD.....",
+    ".....DHHHHHHHHHHHHD.....",
+    "....FFDDDDDDDDDDDDFF....",
+    "....TTTTTTTTTTTTTTTT....",
+    "....TWWTWWTWWTWWTWWT....",
+    "....TWVTWVTWVTWVTWVT....",
+    "....TRRRRRRRRRRRRRRT....",
+    "....TTTTTTTTTTTTTTTT....",
+    "....TDDDDDDDDDDDDDDT...."
+  ];
+
+  /* guard：钢蓝方塔 + 指挥舱盖 + 探照灯 + 侧裙板 + 双排气 + 3px 粗炮大型制退器 */
+  const tankGuardPal = {
+    K: '#6e7d88', A: '#8fa0ac', B: '#6e7f8c', C: '#4b5a66',
+    L: '#93a1ab', M: '#5f6f7c', H: '#3c4954', D: '#232c33',
+    G: '#3d4750', g: '#5f6d77', E: '#b7a488', X: '#8a5a3a', x: '#6e4529',
+    Y: '#ffd98c',
+    T: '#2a3036', R: '#434d55', W: '#4d5860', U: '#5f6c76', V: '#262e35',
+    F: '#46545e', r: '#2e3841', P: '#3a4247', p: '#232a2e', w: '#43525c', o: '#2b3238'
+  };
+  const tankGuardRows = [
+    "........KKKK............",
+    "......AABBBBBBBBBBYA....",
+    ".....DBBBBBBBBBBBBCGGEEE",
+    ".....DBBBBBBBBBBBBCGGgEE",
+    ".....DCCBBBBBBBBCCCGGEEE",
+    "....DHLLLLLLLLLLLLHD....",
+    "....DPpMrMMMMMrMPpXD....",
+    "....DMwwMMMMMMMMwwXD....",
+    "....DHHHHHHHHHHHHHHHD...",
+    "....FFrFFrFFrFFrFFrF....",
+    "....DFFFFFFFFFFFFFFFD...",
+    "....RUWRUWRUWRUWRUWR....",
+    "....RWVRWVRWVRWVRWVR....",
+    "....TRRRRRRRRRRRRRRT....",
+    "....TTTTTTTTTTTTTTTT....",
+    "....TDDDDDDDDDDDDDDT...."
+  ];
+
+  /* scrapper：废土拼装车：锈色/橄榄混色补丁装甲 + 铆接补板 + 后货架 + 短炮（无副炮） */
+  const tankScrapperPal = {
+    A: '#a3805c', B: '#836545', C: '#6e5439',
+    L: '#7f8f77', M: '#5e6b57', H: '#3d483e', D: '#26221c',
+    G: '#4a4038', g: '#6b5f52', E: '#9a8a6a',
+    X: '#a05f38', x: '#744428',
+    T: '#2e2a23', R: '#4a4437', W: '#544c40', U: '#665c4c', V: '#2a251e',
+    F: '#4a4238', r: '#3a352e', w: '#4e463c', o: '#2c2721'
+  };
+  const tankScrapperRows = [
+    "...FF...................",
+    "..FFFF..ABBBBA..........",
+    "....xDABBBBBBAxDgGGGEE..",
+    "....xDBBBBBBBBDxgGGGE...",
+    "...DALLMMMMMMMLLAXD.....",
+    "...DXxLrMMMMMrMxxXD.....",
+    "...DMLMMMMXxMMMMLXD.....",
+    "...DMwwMMMMMMMMwoXD.....",
+    "...DHHHHHHHHHHHHHHD.....",
+    "..FFDDDDDDDDDDDDDDFF....",
+    "..TTTTTTTTTTTTTTTTTT....",
+    "..TWWTWWTWWTWWTWWTW.....",
+    "..TWVTWVTWVTWVTWVTV.....",
+    "..TRRRRRRRRRRRRRRRRT....",
+    "..TTTTTTTTTTTTTTTTTT....",
+    "..TDDDDDDDDDDDDDDDDT...."
   ];
 
   // 敌人精灵：B 身体主色，D 暗部，L 高光/眼睛，M 金属色，E 眼
@@ -229,7 +290,10 @@
   function build() {
     cache.hunter = withOutline(makeSprite(hunterRows, hunterPal), OUTLINE);
     cache.dog = withOutline(makeSprite(dogRows, dogPal), OUTLINE);
-    cache.tank = withOutline(makeSprite(tankRows, tankPal), OUTLINE);
+    cache.tank = withOutline(makeSprite(tankScoutRows, tankScoutPal), OUTLINE);
+    cache.tank_scout = cache.tank;
+    cache.tank_guard = withOutline(makeSprite(tankGuardRows, tankGuardPal), OUTLINE);
+    cache.tank_scrapper = withOutline(makeSprite(tankScrapperRows, tankScrapperPal), OUTLINE);
     Object.keys(enemyDefs).forEach(function (name) {
       const d = enemyDefs[name];
       cache[name] = withOutline(makeSprite(d.rows, d.pal), OUTLINE);
@@ -253,6 +317,8 @@
   global.SPRITES = {
     init: build,
     get: function (name) { return cache[name] || null; },
+    /* 按底盘取战车精灵：未知底盘回落到默认 scout */
+    forTank: function (chassis) { return cache['tank_' + chassis] || cache.tank; },
     draw: draw,
     outline: OUTLINE
   };

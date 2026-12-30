@@ -1417,8 +1417,8 @@
 
     // 投影层
     if (aboard) {
-      groundShadow(ctx, hx + 17, hy + 39, 35, 7, 0.20);
-      groundShadow(ctx, hx + 17, hy + 39, 29, 5, 0.34);
+      groundShadow(ctx, hx + 17, hy + 39, 38, 7, 0.20);
+      groundShadow(ctx, hx + 17, hy + 39, 32, 5, 0.34);
     } else {
       groundShadow(ctx, hx + 18, hy + 40, 22, 6, 0.18);
       groundShadow(ctx, hx + 18, hy + 40, 17, 4, 0.34);
@@ -1433,7 +1433,7 @@
 
     // 我方精灵
     if (aboard) {
-      SPRITES.draw(ctx, SPRITES.get('tank'), hx - 16, hy - 5, 3, false);
+      SPRITES.draw(ctx, global.SPRITES.forTank(t.chassis), hx - 16, hy - 11, 3, false);
     } else {
       SPRITES.draw(ctx, SPRITES.get('hunter'), hx - 3, hy - 3, 3, false);
     }

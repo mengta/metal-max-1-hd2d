@@ -1367,7 +1367,7 @@
     if (aboard) {
       shadow(px + 8, py + 13, 13, 4, 0.18);
       shadow(px + 8, py + 13, 10, 3, 0.34);
-      SPRITES.draw(ctx, SPRITES.get('tank'), px - 4, py - 3 + hop + stepBob, 1, false);
+      SPRITES.draw(ctx, global.SPRITES.forTank(st.tank.chassis), px - 5, py - 4 + hop + stepBob, 1, false);
     } else {
       shadow(px + 6, py + 13, 10, 3, 0.16);
       shadow(px + 6, py + 13, 7.5, 2.4, 0.34);
@@ -1710,8 +1710,8 @@
       panel(ctx, 72, 48, 240, 160);
     }
 
-    // 战车预览（右上角，2× 描边精灵 + 地面投影）
-    const sp = global.SPRITES.get('tank');
+    // 战车预览（右上角，2× 描边精灵 + 地面投影；按当前底盘取型号精灵）
+    const sp = global.SPRITES.forTank(t.chassis);
     if (sp && global.UI) {
       if (global.Lighting && global.Lighting.groundShadow) global.Lighting.groundShadow(ctx, 278, 66, 28, 5, 0.30);
       global.SPRITES.draw(ctx, sp, 254, 32, 2, false);
