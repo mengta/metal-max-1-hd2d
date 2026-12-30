@@ -244,13 +244,25 @@ async function main() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    // 固定随机数种子：页面加载前注入确定性 PRNG
+    // 固定随机数种子 + 固定步长 rAF：页面加载前注入，保证含动画/粒子的画面也可像素级复现
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `(function(){
         var seed = 123456789;
         Math.random = function(){
           seed = (seed * 1664525 + 1013904223) >>> 0;
           return seed / 4294967296;
+        };
+        var rafQ = [];
+        var rafId = 1;
+        var fixedTs = 0;
+        window.requestAnimationFrame = function(cb){ rafQ.push(cb); return rafId++; };
+        window.cancelAnimationFrame = function(){};
+        window.__advanceFrames = function(n){
+          for (var k = 0; k < n; k++) {
+            fixedTs += 16.6667;
+            var q = rafQ; rafQ = [];
+            for (var i = 0; i < q.length; i++) q[i](fixedTs);
+          }
         };
       })();`
     });
@@ -262,7 +274,7 @@ async function main() {
       if (ready) break;
       await sleep(100);
     }
-    await cdp.evaluate('new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); })');
+    await cdp.evaluate('window.__advanceFrames(2)');
 
     const manifest = {};
     for (const sc of SCENES) {
@@ -270,8 +282,8 @@ async function main() {
         document.getElementById('game').focus();
         ${sc.script}
       })();`);
-      // 等待两帧渲染完成
-      await cdp.evaluate('new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); })');
+      // 固定步长推进两帧，保证每张截图的状态完全一致
+      await cdp.evaluate('window.__advanceFrames(2)');
       const dataUrl = await cdp.evaluate(`(function(){
         var c = document.getElementById('game');
         return c.toDataURL('image/png');

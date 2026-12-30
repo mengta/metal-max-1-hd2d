@@ -24,7 +24,9 @@
     currentSlot: 0,         // 运行时当前存档槽索引（不强制写入存档）
     garage: { open: false, page: 'main', index: 0, weaponIndex: 0, chassisIndex: 0, modIndex: 0 },
     shop: { open: false, mode: 'buy', page: 0, index: 0 }, // mode: buy 购买 | sell 出售
-    innCooldown: false
+    innCooldown: false,
+    _time: 0,
+    _cam: { x: 0, y: 0 }
   };
 
   const SOLID = { '#': 1, 'R': 1, 'T': 1, 'W': 1 };
@@ -37,6 +39,12 @@
   // 音量档位：低 / 标准 / 高，对应 0~1 增益
   const VOLUME_STEPS = [0.4, 0.7, 1.0];
   const VOLUME_LABELS = ["低", "标准", "高"];
+  const QUALITY_MODES = ["low", "medium", "high"];
+  const QUALITY_LABELS = { low: "低", medium: "中", high: "高" };
+
+  function qualityLevel() {
+    try { return global.SAVE.getSettings().quality || 'medium'; } catch (err) { return 'medium'; }
+  }
 
   function uiSound(name) { if (global.Sound && global.Sound[name]) global.Sound[name](); }
 
@@ -221,6 +229,7 @@
     World.state = state;
     World.currentSlot = (typeof state.currentSlot === 'number') ? state.currentSlot : 0;
     loadMap(state.map, state.x, state.y);
+    World._time = 0;
     World.dialog = null;
     World.menuOpen = false;
     World.garage.open = false;
@@ -879,6 +888,7 @@
     return [
       muted ? "声音：关（回车开启）" : "声音：开（回车关闭）",
       "音量：" + volLabel + "（回车切换档位）",
+      "画质：" + QUALITY_LABELS[qualityLevel()] + "（回车切换档位）",
       "返回"
     ];
   }
@@ -938,6 +948,11 @@
         } else if (World.settingsIndex === 1) {
           const next = (volumeLevel() + 1) % VOLUME_STEPS.length;
           global.Sound.setVolume(VOLUME_STEPS[next]);
+          uiSound('confirm');
+        } else if (World.settingsIndex === 2) {
+          const cur = QUALITY_MODES.indexOf(qualityLevel());
+          const next = QUALITY_MODES[(cur + 1) % QUALITY_MODES.length];
+          global.SAVE.saveSettings({ quality: next });
           uiSound('confirm');
         } else { uiSound('cancel'); World.menuPage = 'main'; }
       }
@@ -1121,6 +1136,11 @@
             const next = (volumeLevel() + 1) % VOLUME_STEPS.length;
             global.Sound.setVolume(VOLUME_STEPS[next]);
             uiSound('confirm');
+          } else if (i === 2) {
+            const cur = QUALITY_MODES.indexOf(qualityLevel());
+            const next = QUALITY_MODES[(cur + 1) % QUALITY_MODES.length];
+            global.SAVE.saveSettings({ quality: next });
+            uiSound('confirm');
           } else { uiSound('cancel'); World.menuPage = 'main'; }
         }
       });
@@ -1184,9 +1204,14 @@
 
   function update(dt) {
     if (!World.active) return;
+    World._time += dt;
     if (World.moveLock) {
       World.moveTimer -= dt;
       if (World.moveTimer <= 0) arrive();
+    }
+    if (global.Particles && World.map && World.state) {
+      global.Particles.configure(World.map.theme, World.state.map, World.map);
+      global.Particles.update(dt);
     }
   }
 
@@ -1211,17 +1236,9 @@
 
   function hash(x, y) { return ((x * 73856093) ^ (y * 19349663)) >>> 0; }
 
-  function render(ctx) {
-    const st = World.state;
-    const theme = World.map.theme;
-    ctx.fillStyle = '#1b1f20';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
+  /* 旧瓦片渲染：仅用于尚未升级到环境缓存的 dungeon 主题（第四轮替换） */
+  function renderLegacyTiles(ctx, theme, camX, camY) {
     const cols = Math.ceil(VIEW_W / TILE), rows = Math.ceil(VIEW_H / TILE);
-    const camX = Math.max(0, Math.min(World.x - Math.floor(cols / 2), World.map.rows[0].length - cols));
-    const camY = Math.max(0, Math.min(World.y - Math.floor(rows / 2), World.map.rows.length - rows));
-    World._cam = { x: camX, y: camY };
-
     const style = TILE_STYLE[theme];
     for (let ry = 0; ry < rows; ry++) {
       for (let rx = 0; rx < cols; rx++) {
@@ -1262,36 +1279,82 @@
         }
       }
     }
+  }
 
-    // 玩家与猎犬：乘骑时主角位置替换为战车精灵
+  function render(ctx) {
+    const st = World.state;
+    const theme = World.map.theme;
+    const mapId = st.map || 'town';
+    ctx.fillStyle = '#1b1f20';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    const cols = Math.ceil(VIEW_W / TILE), rows = Math.ceil(VIEW_H / TILE);
+    const camX = Math.max(0, Math.min(World.x - Math.floor(cols / 2), World.map.rows[0].length - cols));
+    const camY = Math.max(0, Math.min(World.y - Math.floor(rows / 2), World.map.rows.length - rows));
+    World._cam = { x: camX, y: camY };
+
+    // 1-4 背景 / 远景 / 地面 / 地面纹理（确定性缓存）
+    const env = global.ENV ? global.ENV.getGround(mapId, World.map, theme) : null;
+    if (env) {
+      global.ENV.drawBackdrop(ctx, theme, camX, camY, World.map, env.cols, env.rows);
+      ctx.drawImage(env.canvas, -camX * TILE, -camY * TILE);
+    } else {
+      renderLegacyTiles(ctx, theme, camX, camY);
+    }
+
+    // 5-6 实体投影与实体
     const px = (World.x - camX) * TILE, py = (World.y - camY) * TILE;
-    ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.beginPath(); ctx.ellipse(px + 8, py + 14, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
-    if (st.tank.aboard && !st.tank.broken) {
+    const aboard = st.tank.aboard && !st.tank.broken;
+    if (aboard) {
+      ctx.fillStyle = 'rgba(12,9,5,.34)';
+      ctx.beginPath(); ctx.ellipse(px + 8, py + 11, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(12,9,5,.20)';
+      ctx.beginPath(); ctx.ellipse(px + 10, py + 12, 13, 4.2, 0, 0, Math.PI * 2); ctx.fill();
       SPRITES.draw(ctx, SPRITES.get('tank'), px - 2, py - 2, 1, false);
     } else {
+      ctx.fillStyle = 'rgba(12,9,5,.36)';
+      ctx.beginPath(); ctx.ellipse(px + 8, py + 13, 8, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(12,9,5,.18)';
+      ctx.beginPath(); ctx.ellipse(px + 9, py + 14, 10, 3.2, 0, 0, Math.PI * 2); ctx.fill();
       SPRITES.draw(ctx, SPRITES.get('hunter'), px, py - 2, 1, false);
     }
     if (st.dog.hp > 0) {
       const dx = World.dir.x !== 0 ? -World.dir.x * TILE : -TILE;
-      SPRITES.draw(ctx, SPRITES.get('dog'), px + dx, py + 4, 1, false);
+      const dpx = px + dx, dpy = py + 4;
+      ctx.fillStyle = 'rgba(12,9,5,.30)';
+      ctx.beginPath(); ctx.ellipse(dpx + 6, dpy + 9, 6, 2, 0, 0, Math.PI * 2); ctx.fill();
+      SPRITES.draw(ctx, SPRITES.get('dog'), dpx, dpy, 1, false);
     }
 
-    // 地图名
-    ctx.fillStyle = 'rgba(27,31,32,.8)';
-    ctx.fillRect(8, 8, 120, 18);
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-    ctx.fillText(World.map.name, 16, 21);
-    // 当前任务标题
+    // 8 光照层（统一光源注册 + 环境光叠加）
+    if (global.Lighting) {
+      global.Lighting.beginFrame();
+      if (env && env.lights) {
+        for (let i = 0; i < env.lights.length; i++) global.Lighting.add(env.lights[i]);
+      }
+      global.Lighting.render(ctx, { theme: theme, camX: camX, camY: camY, time: World._time });
+    }
+    // 9 粒子层
+    if (global.Particles) {
+      global.Particles.configure(theme, mapId, World.map);
+      global.Particles.draw(ctx, theme, camX, camY, World._time);
+    }
+    // 10 后处理层（在 UI 之前，避免影响文字清晰度）
+    if (global.PostFX) global.PostFX.apply(ctx, { theme: theme, time: World._time });
+
+    // 11 UI：地图名 + 当前任务（压缩为单行，避免遮挡上排瓦片/NPC）
     const activeQuest = global.GAME_DATA.currentQuest(st);
-    if (activeQuest) {
-      ctx.fillStyle = 'rgba(27,31,32,.8)';
-      ctx.fillRect(8, 28, 150, 14);
-      ctx.fillStyle = '#b3a88d';
-      ctx.fillText(activeQuest.title, 16, 38);
-    }
+    const titleText = activeQuest ? (World.map.name + " · " + activeQuest.title) : World.map.name;
+    const titleW = Math.min(212, 14 + titleText.length * 10);
+    ctx.fillStyle = 'rgba(27,31,32,.78)';
+    ctx.fillRect(6, 2, titleW, 15);
+    ctx.strokeStyle = 'rgba(61,70,71,.7)'; ctx.lineWidth = 1;
+    ctx.strokeRect(6.5, 2.5, titleW - 1, 14);
+    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+    ctx.fillText(titleText, 12, 13);
 
-    renderHud(ctx);
+    // 弹窗打开时隐藏 HUD，避免与面板边缘叠压；关闭后恢复
+    if (!World.shop.open && !World.garage.open && !World.menuOpen && !World.dialog) renderHud(ctx);
     if (World.shop.open) renderShop(ctx);
     if (World.garage.open) renderGarage(ctx);
     if (World.menuOpen) renderMenu(ctx);
@@ -1300,15 +1363,16 @@
 
   function renderHud(ctx) {
     const st = World.state, t = st.tank;
-    ctx.fillStyle = 'rgba(27,31,32,.85)';
-    ctx.fillRect(252, 8, 124, 52);
-    ctx.strokeStyle = '#3d4647'; ctx.strokeRect(252, 8, 124, 52);
+    // 贴右下角：避开左上城镇建筑/NPC 与右上荒野地标（废墟 / 残骸）
+    ctx.fillStyle = 'rgba(27,31,32,.82)';
+    ctx.fillRect(262, 170, 116, 40);
+    ctx.strokeStyle = 'rgba(61,70,71,.9)'; ctx.lineWidth = 1; ctx.strokeRect(262.5, 170.5, 115, 39);
     ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-    ctx.fillText(st.hunter.name + " Lv." + st.hunter.level, 260, 22);
-    bar(ctx, 260, 26, 104, st.hunter.hp / st.hunter.maxHp, '#e89a4a');
+    ctx.fillText(st.hunter.name + " Lv." + st.hunter.level, 268, 182);
+    bar(ctx, 268, 184, 104, st.hunter.hp / st.hunter.maxHp, '#e89a4a');
     ctx.fillStyle = '#b3a88d';
-    ctx.fillText("HP " + st.hunter.hp + "/" + st.hunter.maxHp, 260, 42);
-    ctx.fillText("G " + st.hunter.money + (t.aboard ? " · 战车" : ""), 260, 56);
+    ctx.fillText("HP " + st.hunter.hp + "/" + st.hunter.maxHp, 268, 197);
+    ctx.fillText("G " + st.hunter.money + (t.aboard ? " · 战车" : ""), 268, 208);
   }
 
   function bar(ctx, x, y, w, ratio, color) {

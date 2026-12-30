@@ -9,9 +9,11 @@
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  // 音频 / 界面偏好默认值；volume 为 0~1，muted 布尔；touch 为触屏方向键显隐（auto 自动检测 / on 强制显示 / off 强制隐藏）；旧档 / 缺失字段一律补齐，已有值保留
+  // 音频 / 界面偏好默认值；volume 为 0~1，muted 布尔；touch 为触屏方向键显隐（auto 自动检测 / on 强制显示 / off 强制隐藏）；
+  // quality 为画质档位（low / medium / high），控制环境粒子 / 光照 / 后处理；旧档 / 缺失字段一律补齐，已有值保留
   const TOUCH_MODES = ['auto', 'on', 'off'];
-  const DEFAULT_SETTINGS = { muted: false, volume: 0.8, touch: 'auto' };
+  const QUALITY_MODES = ['low', 'medium', 'high'];
+  const DEFAULT_SETTINGS = { muted: false, volume: 0.8, touch: 'auto', quality: 'medium' };
 
   function normalizeSettings(input) {
     const out = clone(DEFAULT_SETTINGS);
@@ -21,6 +23,7 @@
       if (!(v >= 0)) v = DEFAULT_SETTINGS.volume;
       out.volume = Math.max(0, Math.min(1, v));
       out.touch = TOUCH_MODES.indexOf(input.touch) >= 0 ? input.touch : DEFAULT_SETTINGS.touch;
+      out.quality = QUALITY_MODES.indexOf(input.quality) >= 0 ? input.quality : DEFAULT_SETTINGS.quality;
     }
     return out;
   }
