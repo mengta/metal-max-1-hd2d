@@ -157,6 +157,9 @@
     let code = e.code;
     if (code === 'Space') code = ' ';
     const key = code;
+    // G：切换全屏；全屏下 Esc 由浏览器退出全屏，本次按键不进入游戏
+    if (code === 'KeyG' && !e.repeat) { e.preventDefault(); toggleFullscreen(); return; }
+    if (code === 'Escape' && fsElement()) { applyFullscreenUi(false); return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     handleGameKey(key);
   });
@@ -308,6 +311,8 @@
   };
   global.Touch = Touch;
   global.Main = Main;
+  Main.toggleFullscreen = toggleFullscreen;
+  Main.applyFullscreenUi = applyFullscreenUi;
 
   /* ---------- 渲染 ---------- */
 
@@ -592,6 +597,38 @@
     Main.scene = 'world';
     global.World.startBattle(['boss']);
   }
+
+  /* ---------- 全屏切换（G 键 / 按钮） ---------- */
+
+  function fsElement() {
+    if (typeof document === 'undefined') return null;
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function applyFullscreenUi(active) {
+    if (typeof document !== 'undefined' && document.body) document.body.classList.toggle('fs', !!active);
+  }
+
+  function toggleFullscreen() {
+    if (typeof document === 'undefined') return;
+    if (fsElement()) {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      return;
+    }
+    var el = document.documentElement;
+    if (el.requestFullscreen) {
+      var p = el.requestFullscreen();
+      if (p && p.catch) p.catch(function () {});
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    }
+  }
+
+  document.addEventListener('fullscreenchange', function () { applyFullscreenUi(!!fsElement()); });
+  document.addEventListener('webkitfullscreenchange', function () { applyFullscreenUi(!!fsElement()); });
+  var fsBtn = document.getElementById('fs-btn');
+  if (fsBtn) fsBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleFullscreen(); });
 
   Touch.init();
   SPRITES.init();
