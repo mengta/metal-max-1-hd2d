@@ -117,6 +117,26 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       res.particlesAmbientAfter20s = before;
       res.particlesAfterBurstSpam = after;
       res.particlesAfterSettle = Particles.count();
+
+      // 4) 战斗特效上限：跑一场 Boss 战 180 帧，记录同时存在的特效 / 飘字 / 粒子峰值
+      SAVE.saveSettings({ quality: 'medium' });
+      var s3 = SAVE.freshState(); s3.tank.aboard = true;
+      World.enter(s3); World.gotoMap('factory', 9, 8);
+      Particles.clearBurst();
+      Battle.start(s3, ['boss'], function () {});
+      Battle.commandAttack();
+      var maxFx = 0, maxNum = 0, maxBurst = 0;
+      for (var bf = 0; bf < 180; bf++) {
+        Battle.update(1 / 60);
+        if (Battle.effects.length > maxFx) maxFx = Battle.effects.length;
+        if (Battle.numbers.length > maxNum) maxNum = Battle.numbers.length;
+        var bc = Particles.count() - 28; if (bc < 0) bc = 0;
+        if (bc > maxBurst) maxBurst = bc;
+        if (!Battle.active) break;
+      }
+      res.battleMaxEffects = maxFx;
+      res.battleMaxNumbers = maxNum;
+      res.battleMaxBurstParticles = maxBurst;
       return JSON.stringify(res);
     })()`);
     console.log('PERF: ' + out);

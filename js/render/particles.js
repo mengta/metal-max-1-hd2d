@@ -139,6 +139,39 @@
     burstSeed++;
   }
 
+  function clearBurst() {
+    if (!burstPool) return;
+    for (let i = 0; i < burstPool.length; i++) burstPool[i].active = false;
+  }
+
+  function updateBurst(dt) {
+    if (!burstPool || !(dt > 0)) return;
+    for (let i = 0; i < burstPool.length; i++) {
+      const p = burstPool[i];
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.active = false; continue; }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  function drawBurst(ctx, camX, camY) {
+    if (!burstPool) return;
+    ctx.save();
+    for (let i = 0; i < burstPool.length; i++) {
+      const p = burstPool[i];
+      if (!p.active) continue;
+      const sx = Math.round(p.x - (camX || 0) * 16), sy = Math.round(p.y - (camY || 0) * 16);
+      if (sx < -8 || sy < -8 || sx > VIEW_W + 8 || sy > VIEW_H + 8) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      ctx.fillStyle = p.color;
+      ctx.fillRect(sx, sy, p.size, p.size);
+    }
+    ctx.restore();
+  }
+
   function update(dt) {
     if (!(dt > 0)) return;
     const q = quality();
@@ -169,17 +202,7 @@
       }
     }
     // 通用爆发粒子
-    if (burstPool) {
-      for (let i = 0; i < burstPool.length; i++) {
-        const p = burstPool[i];
-        if (!p.active) continue;
-        p.life -= dt;
-        if (p.life <= 0) { p.active = false; continue; }
-        p.vy += p.gravity * dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-      }
-    }
+    updateBurst(dt);
     // 低画质下避免保留未消费的环境粒子
     if (q === 'low') { streaks.length = 0; }
   }
@@ -232,19 +255,7 @@
     }
 
     // 通用爆发粒子（世界坐标 -> 屏幕坐标）
-    if (burstPool) {
-      ctx.save();
-      for (let i = 0; i < burstPool.length; i++) {
-        const p = burstPool[i];
-        if (!p.active) continue;
-        const sx = Math.round(p.x - camX * 16), sy = Math.round(p.y - camY * 16);
-        if (sx < -8 || sy < -8 || sx > VIEW_W + 8 || sy > VIEW_H + 8) continue;
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
-        ctx.fillStyle = p.color;
-        ctx.fillRect(sx, sy, p.size, p.size);
-      }
-      ctx.restore();
-    }
+    drawBurst(ctx, camX, camY);
   }
 
   global.Particles = {
@@ -252,6 +263,9 @@
     update: update,
     draw: draw,
     burst: burst,
+    updateBurst: updateBurst,
+    drawBurst: drawBurst,
+    clearBurst: clearBurst,
     /* 仅供测试/诊断：当前活跃粒子数 */
     count: function () {
       let n = streaks.length + motes.length + smoke.length;

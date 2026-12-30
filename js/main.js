@@ -421,6 +421,8 @@
     Touch.update();
 
     if (ctx) {
+      // 每帧复位变换矩阵，避免任何场景的 translate/scale 泄漏到后续帧
+      if (ctx.setTransform) ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, 384, 216);
       if (global.Battle.active) global.Battle.render(ctx);
       else if (Main.scene === 'world') global.World.render(ctx);

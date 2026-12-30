@@ -232,7 +232,7 @@
     cache.tank = withOutline(makeSprite(tankRows, tankPal), OUTLINE);
     Object.keys(enemyDefs).forEach(function (name) {
       const d = enemyDefs[name];
-      cache[name] = makeSprite(d.rows, d.pal);
+      cache[name] = withOutline(makeSprite(d.rows, d.pal), OUTLINE);
     });
   }
 

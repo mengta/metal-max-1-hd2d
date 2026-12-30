@@ -1298,6 +1298,7 @@
   }
 
   function render(ctx) {
+    if (ctx.setTransform) ctx.setTransform(1, 0, 0, 1, 0, 0);
     const st = World.state;
     const theme = World.map.theme;
     const mapId = st.map || 'town';

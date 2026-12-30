@@ -189,6 +189,34 @@ const SCENES = [
       World.enter(s); World.gotoMap('factory', 9, 8);
       Battle.start(s, ['boss'], function () {});
   ` },
+  { name: 'battle_muzzle', frames: 36, script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120; s.tank.aboard = true;
+      World.enter(s); World.gotoMap('overworld', 13, 11);
+      Battle.start(s, ['rat', 'drone'], function () {});
+      Battle.commandAttack();
+  ` },
+  { name: 'battle_cannon', frames: 54, script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120; s.tank.aboard = true;
+      World.enter(s); World.gotoMap('overworld', 13, 11);
+      Battle.start(s, ['rat', 'drone'], function () {});
+      Battle.commandAttack();
+  ` },
+  { name: 'battle_items', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120; s.tank.aboard = true;
+      World.enter(s); World.gotoMap('overworld', 13, 11);
+      Battle.start(s, ['rat', 'drone'], function () {});
+      Battle.itemOpen = true;
+  ` },
+  { name: 'battle_skill', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.level = 4; s.hunter.maxHp = 60; s.hunter.hp = 60; s.tank.aboard = true;
+      World.enter(s); World.gotoMap('overworld', 13, 11);
+      Battle.start(s, ['rat', 'drone'], function () {});
+      Battle.openSkillMenu();
+  ` },
   { name: 'menu', script: `
       Main.scene = 'world'; Battle.active = false;
       var s = SAVE.freshState(); s.hunter.money = 120;
@@ -288,8 +316,9 @@ async function main() {
         document.getElementById('game').focus();
         ${sc.script}
       })();`);
-      // 固定步长推进两帧，保证每张截图的状态完全一致
-      await cdp.evaluate('window.__advanceFrames(2)');
+      // 固定步长推进固定帧数，保证每张截图的状态完全一致
+      const frames = sc.frames || 2;
+      await cdp.evaluate('window.__advanceFrames(' + frames + ')');
       const dataUrl = await cdp.evaluate(`(function(){
         var c = document.getElementById('game');
         return c.toDataURL('image/png');
