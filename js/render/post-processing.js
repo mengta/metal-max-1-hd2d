@@ -8,6 +8,33 @@
 
   const VIEW_W = 384, VIEW_H = 216;
   const vignetteCache = {};
+  const gradeCache = {};
+
+  function makeGrade(theme) {
+    const key = theme === 'wild' ? 'wild' : (theme === 'dungeon' ? 'dungeon' : 'town');
+    if (gradeCache[key]) return gradeCache[key];
+    const c = document.createElement('canvas');
+    c.width = VIEW_W; c.height = VIEW_H;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, VIEW_W, VIEW_H);
+    if (key === 'dungeon') {
+      grad.addColorStop(0, 'rgba(86,156,160,0.20)');
+      grad.addColorStop(0.55, 'rgba(30,44,48,0.10)');
+      grad.addColorStop(1, 'rgba(4,10,12,0.34)');
+    } else if (key === 'wild') {
+      grad.addColorStop(0, 'rgba(255,190,112,0.20)');
+      grad.addColorStop(0.55, 'rgba(150,110,70,0.08)');
+      grad.addColorStop(1, 'rgba(48,34,22,0.24)');
+    } else {
+      grad.addColorStop(0, 'rgba(255,198,132,0.18)');
+      grad.addColorStop(0.55, 'rgba(150,120,86,0.08)');
+      grad.addColorStop(1, 'rgba(36,52,66,0.22)');
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, 0, VIEW_W, VIEW_H);
+    gradeCache[key] = c;
+    return c;
+  }
 
   function makeVignette(theme) {
     const key = theme === 'wild' ? 'wild' : (theme === 'dungeon' ? 'dungeon' : 'town');
@@ -63,6 +90,13 @@
         }
         ctx.restore();
       }
+
+      // 主题统一调色（低强度 soft-light，不制造过曝 Bloom）
+      ctx.save();
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = q === 'high' ? 0.75 : 0.55;
+      ctx.drawImage(makeGrade(theme), 0, 0);
+      ctx.restore();
 
       // 暗角
       ctx.save();

@@ -1077,51 +1077,59 @@
 
     if (World.shop.open) {
       const sh = World.shop;
+      // 顶部 购买/出售 与 分类 标签
+      for (let i = 0; i < SHOP_MODES.length; i++) {
+        const r = shopModeTabRect(i);
+        if (inRect(r, x, y, pad)) {
+          const mode = i === 0 ? 'buy' : 'sell';
+          if (sh.mode !== mode) { sh.mode = mode; sh.index = 0; uiSound('confirm'); }
+          return;
+        }
+      }
+      if (sh.mode === 'buy') {
+        for (let i = 0; i < SHOP_PAGES.length; i++) {
+          const r = shopPageTabRect(i);
+          if (inRect(r, x, y, pad)) {
+            if (sh.page !== i) { sh.page = i; sh.index = 0; uiSound('cursor'); }
+            return;
+          }
+        }
+      }
       const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
-      list.forEach(function (e, i) {
-        const r = [112, 92 + i * 22, 160, 18];
+      const start = listWindowStart(sh.index, list.length, SHOP_LIST_VISIBLE);
+      for (let k = 0; k < SHOP_LIST_VISIBLE && start + k < list.length; k++) {
+        const i = start + k;
+        const r = shopRowRect(k);
         if (inRect(r, x, y, pad)) {
           sh.index = i;
-          if (sh.mode === 'buy') buyEntry(e); else sellEntry(e);
+          uiSound('confirm');
+          if (sh.mode === 'buy') buyEntry(list[i]); else sellEntry(list[i]);
+          return;
         }
-      });
+      }
       return;
     }
 
     if (World.garage.open) {
       const g = World.garage;
-      if (g.page === 'weapon') {
-        const list = garageWeaponList();
-        list.forEach(function (e, i) {
-          const r = [112, 92 + i * 24, 160, 20];
+      const sub = g.page === 'weapon' ? { list: garageWeaponList(), key: 'weaponIndex', act: garageSwapWeapon }
+        : (g.page === 'chassis' ? { list: garageChassisList(), key: 'chassisIndex', act: garageChassisAction }
+        : (g.page === 'mod' ? { list: garageModList(), key: 'modIndex', act: garageUpgrade } : null));
+      if (sub) {
+        const start = listWindowStart(g[sub.key], sub.list.length, GARAGE_LIST_VISIBLE);
+        for (let k = 0; k < GARAGE_LIST_VISIBLE && start + k < sub.list.length; k++) {
+          const i = start + k;
+          const r = garageRowRect(k);
           if (inRect(r, x, y, pad)) {
-            g.weaponIndex = i; garageSwapWeapon();
+            g[sub.key] = i;
+            sub.act();
+            return;
           }
-        });
-        return;
-      }
-      if (g.page === 'chassis') {
-        const list = garageChassisList();
-        list.forEach(function (e, i) {
-          const r = [112, 92 + i * 24, 160, 20];
-          if (inRect(r, x, y, pad)) {
-            g.chassisIndex = i; garageChassisAction();
-          }
-        });
-        return;
-      }
-      if (g.page === 'mod') {
-        const list = garageModList();
-        list.forEach(function (e, i) {
-          const r = [112, 92 + i * 24, 160, 20];
-          if (inRect(r, x, y, pad)) {
-            g.modIndex = i; garageUpgrade();
-          }
-        });
+        }
         return;
       }
       GARAGE_MENU.forEach(function (label, i) {
-        const r = [112, 114 + i * 18, 160, 16];
+        const r = garageRowRect(i);
         if (inRect(r, x, y, pad)) {
           g.index = i;
           if (label === '修理战车') garageRepair();
@@ -1130,6 +1138,7 @@
           else if (label === '战车改装') { g.page = 'mod'; g.modIndex = 0; }
           else if (label === '底盘租赁') { g.page = 'chassis'; g.chassisIndex = 0; }
           else closeGarage();
+          return;
         }
       });
       return;
@@ -1137,10 +1146,26 @@
 
     if (!World.menuOpen) return;
 
+    if (World.menuPage === 'items') {
+      const keys = Object.keys(World.state.items);
+      const start = listWindowStart(World.menuItemIndex, keys.length, MENU_ITEM_VISIBLE);
+      for (let k = 0; k < MENU_ITEM_VISIBLE && start + k < keys.length; k++) {
+        const i = start + k;
+        const r = menuItemRect(k);
+        if (inRect(r, x, y, pad)) {
+          World.menuItemIndex = i;
+          uiSound('confirm');
+          useItemOutside(keys[i]);
+          return;
+        }
+      }
+      return;
+    }
+
     if (World.menuPage === 'settings') {
       const entries = settingsEntries();
       entries.forEach(function (label, i) {
-        const r = [112, 92 + i * 26, 160, 22];
+        const r = menuSettingsRect(i);
         if (inRect(r, x, y, pad)) {
           World.settingsIndex = i;
           if (i === 0) { global.Sound.toggleMuted(); uiSound('confirm'); }
@@ -1162,7 +1187,7 @@
     if (World.menuPage === 'saveSlot') {
       const summaries = global.SAVE.listSlots();
       summaries.forEach(function (s, i) {
-        const r = [112, 96 + i * 20, 160, 18];
+        const r = menuSlotRect(i);
         if (inRect(r, x, y, pad)) {
           World.slotMenuIndex = i;
           saveToSlot(i);
@@ -1176,28 +1201,34 @@
     if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
       const entries = equipEntries(m);
-      entries.forEach(function (e, i) {
-        const r = [112, 92 + i * 22, 160, 18];
+      const start = listWindowStart(World.equipEntryIndex, entries.length, MENU_LIST_VISIBLE);
+      for (let k = 0; k < MENU_LIST_VISIBLE && start + k < entries.length; k++) {
+        const i = start + k;
+        const r = menuListRect(k);
         if (inRect(r, x, y, pad)) {
-          World.equipEntryIndex = i; applyEquip(m, e);
+          World.equipEntryIndex = i;
+          applyEquip(m, entries[i]);
+          return;
         }
-      });
+      }
       return;
     }
     if (World.menuPage === 'equip') {
       EQUIP_MEMBERS.forEach(function (label, i) {
-        const r = [112, 92 + i * 26, 160, 22];
+        const r = menuEquipRect(i);
         if (inRect(r, x, y, pad)) {
           World.menuIndex = i;
           if (label === '返回') World.menuPage = 'main';
           else { World.equipMemberIndex = i === 0 ? 0 : 1; World.equipEntryIndex = 0; World.menuPage = 'equipDetail'; }
+          return;
         }
       });
       return;
     }
+    if (World.menuPage === 'status' || World.menuPage === 'quest') return;
 
     MAIN_MENU.forEach(function (label, i) {
-      const r = [112, 80 + i * 26, 160, 22];
+      const r = menuMainRect(i);
       if (inRect(r, x, y, pad)) {
         World.menuIndex = i;
         uiSound('confirm');
@@ -1388,13 +1419,16 @@
     // 11 UI：地图名 + 当前任务（压缩为单行，避免遮挡上排瓦片/NPC）
     const activeQuest = global.GAME_DATA.currentQuest(st);
     const titleText = activeQuest ? (World.map.name + " · " + activeQuest.title) : World.map.name;
-    const titleW = Math.min(212, 14 + titleText.length * 10);
-    ctx.fillStyle = 'rgba(27,31,32,.78)';
-    ctx.fillRect(6, 2, titleW, 15);
-    ctx.strokeStyle = 'rgba(61,70,71,.7)'; ctx.lineWidth = 1;
-    ctx.strokeRect(6.5, 2.5, titleW - 1, 14);
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-    ctx.fillText(titleText, 12, 13);
+    const titleW = Math.min(220, 16 + titleText.length * 10);
+    if (global.UI) {
+      global.UI.panel(ctx, 6, 2, titleW, 16, { fill: 'rgba(27,31,32,.78)', rivets: false, border: 'rgba(94,107,87,.5)' });
+      global.UI.text(ctx, titleText, 13, 13, { size: 10, color: '#e8dcc4' });
+    } else {
+      ctx.fillStyle = 'rgba(27,31,32,.78)';
+      ctx.fillRect(6, 2, titleW, 15);
+      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      ctx.fillText(titleText, 12, 13);
+    }
 
     // 弹窗打开时隐藏 HUD，避免与面板边缘叠压；关闭后恢复
     if (!World.shop.open && !World.garage.open && !World.menuOpen && !World.dialog) renderHud(ctx);
@@ -1407,6 +1441,14 @@
   function renderHud(ctx) {
     const st = World.state, t = st.tank;
     // 贴右下角：避开左上城镇建筑/NPC 与右上荒野地标（废墟 / 残骸）
+    if (global.UI) {
+      global.UI.panel(ctx, 262, 170, 116, 40, { fill: 'rgba(27,31,32,.84)', rivets: false });
+      global.UI.text(ctx, st.hunter.name + " Lv." + st.hunter.level, 268, 182, { size: 10, color: '#e8dcc4' });
+      global.UI.bar(ctx, 268, 184, 104, 5, st.hunter.hp / st.hunter.maxHp, '#e89a4a');
+      global.UI.text(ctx, "HP " + st.hunter.hp + "/" + st.hunter.maxHp, 268, 197, { size: 9, color: '#b3a88d' });
+      global.UI.text(ctx, "G " + st.hunter.money + (t.aboard ? " · 战车" : ""), 268, 207, { size: 9, color: '#b3a88d' });
+      return;
+    }
     ctx.fillStyle = 'rgba(27,31,32,.82)';
     ctx.fillRect(262, 170, 116, 40);
     ctx.strokeStyle = 'rgba(61,70,71,.9)'; ctx.lineWidth = 1; ctx.strokeRect(262.5, 170.5, 115, 39);
@@ -1424,13 +1466,17 @@
   }
 
   function panel(ctx, x, y, w, h) {
+    if (global.UI) { global.UI.panel(ctx, x, y, w, h, {}); return; }
     ctx.fillStyle = 'rgba(36,42,43,.96)';
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, w, h);
   }
 
-  // 统一菜单条目行：选中项沙金实底 + 深色文字；禁用 / 不可用条目降低对比度；其余面板底 + 米白文字
   function menuRow(ctx, r, sel, label, disabled) {
+    if (global.UI) {
+      global.UI.button(ctx, r, label, { selected: sel, disabled: disabled, size: r[3] >= 20 ? 10 : 9 });
+      return;
+    }
     ctx.fillStyle = sel ? '#c98d4b' : (disabled ? 'rgba(45,52,53,.5)' : '#2d3435');
     ctx.fillRect(r[0], r[1], r[2], r[3]);
     ctx.strokeStyle = '#3d4647';
@@ -1440,41 +1486,70 @@
     ctx.fillText(label, r[0] + 10, r[1] + 14);
   }
 
+  /* ---------- 统一 UI 布局（渲染与点击共用，避免错位） ---------- */
+
+  const UI_BOX = { x: 92, y: 10, w: 200, h: 196 };
+
+  function listWindowStart(sel, total, visible) {
+    if (total <= visible) return 0;
+    let start = sel - Math.floor(visible / 2);
+    if (start < 0) start = 0;
+    if (start > total - visible) start = total - visible;
+    return start;
+  }
+  function menuMainRect(i) { return [108, 40 + i * 22, 168, 21]; }
+  function menuSettingsRect(i) { return [108, 48 + i * 26, 168, 22]; }
+  function menuSlotRect(i) { return [108, 58 + i * 26, 168, 22]; }
+  function menuEquipRect(i) { return [108, 54 + i * 30, 168, 24]; }
+  function menuListRect(k) { return [104, 54 + k * 17, 176, 16]; }
+  function menuItemRect(k) { return [104, 54 + k * 20, 176, 18]; }
+  const MENU_LIST_VISIBLE = 8;
+  const MENU_ITEM_VISIBLE = 7;
+
+  function uiHeaderHint(ctx, text) {
+    if (global.UI) global.UI.text(ctx, text, 280, 24, { size: 9, align: 'right', color: '#b3a88d' });
+  }
+
   function renderMenu(ctx) {
-    panel(ctx, 96, 56, 192, 172);
-    ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
-    ctx.fillText("菜单", 112, 74);
+    if (global.UI) {
+      global.UI.dim(ctx, 0.45);
+      global.UI.panel(ctx, UI_BOX.x, UI_BOX.y, UI_BOX.w, UI_BOX.h, { title: '菜单' });
+      uiHeaderHint(ctx, 'Esc 返回');
+    } else {
+      ctx.fillStyle = 'rgba(36,42,43,.96)'; ctx.fillRect(UI_BOX.x, UI_BOX.y, UI_BOX.w, UI_BOX.h);
+      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(UI_BOX.x, UI_BOX.y, UI_BOX.w, UI_BOX.h);
+    }
+    const TX = 108, TW = 168;
 
     if (World.menuPage === 'main') {
       MAIN_MENU.forEach(function (label, i) {
-        const r = [112, 80 + i * 26, 160, 22];
-        menuRow(ctx, r, i === World.menuIndex, label, false);
+        menuRow(ctx, menuMainRect(i), i === World.menuIndex, label, false);
       });
+      if (global.UI) global.UI.text(ctx, "↑↓ 选择 · Enter 确认", 192, 199, { size: 9, align: 'center', color: '#b3a88d' });
     } else if (World.menuPage === 'status') {
       const st = World.state;
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-      drawMemberStatus(ctx, st.hunter, 112, 90);
-      drawMemberStatus(ctx, st.dog, 112, 128);
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Esc 返回", 112, 184);
+      drawMemberStatus(ctx, st.hunter, TX, 52);
+      drawMemberStatus(ctx, st.dog, TX, 104);
+      const t = st.tank, def = global.GAME_DATA.tankDefs[t.chassis];
+      if (global.UI) {
+        global.UI.text(ctx, "战车 " + (def ? def.name : ''), TX, 156, { size: 9, color: '#7fb7b8' });
+        global.UI.bar(ctx, TX, 162, 80, 6, t.hp / t.maxHp, '#e89a4a');
+        global.UI.bar(ctx, TX + 88, 162, 80, 6, t.armor / t.maxArmor, '#7fb7b8');
+        global.UI.text(ctx, "HP " + t.hp + "/" + t.maxHp + "  甲 " + t.armor + "/" + t.maxArmor, TX, 180, { size: 9, color: '#b3a88d' });
+        global.UI.text(ctx, "Esc 返回", 192, 199, { size: 9, align: 'center', color: '#b3a88d' });
+      }
     } else if (World.menuPage === 'settings') {
       const entries = settingsEntries();
       entries.forEach(function (label, i) {
-        const r = [112, 92 + i * 26, 160, 22];
-        menuRow(ctx, r, i === World.settingsIndex, label, false);
+        menuRow(ctx, menuSettingsRect(i), i === World.settingsIndex, label, false);
       });
-      ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-      ctx.fillText("回车切换 · Esc 返回", 112, 184);
+      if (global.UI) global.UI.text(ctx, "Enter 切换 · Esc 返回", 192, 186, { size: 9, align: 'center', color: '#b3a88d' });
     } else if (World.menuPage === 'saveSlot') {
       const summaries = global.SAVE.listSlots();
-      ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
-      ctx.fillText("选择存档槽位（★ 当前槽）", 112, 88);
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      if (global.UI) global.UI.text(ctx, "选择存档槽位（★ 当前槽）", TX, 44, { size: 9, color: '#e8b25c' });
       summaries.forEach(function (s, i) {
-        const r = [112, 96 + i * 20, 160, 18];
         const sel = i === World.slotMenuIndex;
         const isCur = i === World.currentSlot;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
         let line;
         if (s.occupied) {
           line = (isCur ? '★ ' : '   ') + "槽" + (i + 1) + " Lv." + s.level + " G" + s.money +
@@ -1482,197 +1557,119 @@
         } else {
           line = (isCur ? '★ ' : '   ') + "槽" + (i + 1) + " 空槽位（新进度）";
         }
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        ctx.fillText(truncateText(line, 30), r[0] + 8, r[1] + 13);
+        const r = menuSlotRect(i);
+        if (global.UI) {
+          global.UI.button(ctx, r, global.UI.truncate(ctx, truncateText(line, 30), 154, '9px sans-serif'), { selected: sel, size: 9 });
+        }
       });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 保存到选中槽 · Esc 返回", 112, 184);
+      if (global.UI) global.UI.text(ctx, "Enter 保存到选中槽 · Esc 返回", 192, 186, { size: 9, align: 'center', color: '#b3a88d' });
     } else if (World.menuPage === 'equip') {
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      if (global.UI) global.UI.text(ctx, "选择要查看 / 更换装备的成员", TX, 44, { size: 9, color: '#e8b25c' });
       EQUIP_MEMBERS.forEach(function (label, i) {
-        const r = [112, 92 + i * 26, 160, 22];
-        const sel = i === World.menuIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        ctx.fillText(label, r[0] + 10, r[1] + 15);
+        menuRow(ctx, menuEquipRect(i), i === World.menuIndex, label, false);
       });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Esc 返回", 112, 184);
+      if (global.UI) global.UI.text(ctx, "Enter 选择 · Esc 返回", 192, 186, { size: 9, align: 'center', color: '#b3a88d' });
     } else if (World.menuPage === 'equipDetail') {
       const m = members()[World.equipMemberIndex];
       const entries = equipEntries(m);
-      ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
-      ctx.fillText(m.name + " 的装备", 112, 88);
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-      entries.forEach(function (e, i) {
-        const r = [112, 96 + i * 20, 160, 18];
-        const sel = i === World.equipEntryIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        ctx.fillText(e.label, r[0] + 10, r[1] + 13);
-      });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 装备 / 卸下 · Esc 返回", 112, 184);
+      if (global.UI) {
+        global.UI.text(ctx, m.name + " 的装备", TX, 44, { size: 9, color: '#e8b25c' });
+        if (entries.length > MENU_LIST_VISIBLE) {
+          global.UI.text(ctx, (World.equipEntryIndex + 1) + "/" + entries.length, 280, 44, { size: 9, align: 'right', color: '#b3a88d' });
+        }
+      }
+      const start = listWindowStart(World.equipEntryIndex, entries.length, MENU_LIST_VISIBLE);
+      for (let k = 0; k < MENU_LIST_VISIBLE && start + k < entries.length; k++) {
+        const i = start + k, e = entries[i];
+        const r = menuListRect(k);
+        if (global.UI) {
+          global.UI.button(ctx, r, global.UI.truncate(ctx, e.label, 160, '9px sans-serif'), { selected: i === World.equipEntryIndex, size: 9 });
+        }
+      }
+      if (global.UI) global.UI.text(ctx, "Enter 装备 / 卸下 · Esc 返回", 192, 199, { size: 9, align: 'center', color: '#b3a88d' });
     } else if (World.menuPage === 'items') {
-      const st = World.state;
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      const st = World.state, DATA = global.GAME_DATA;
       const keys = Object.keys(st.items);
       if (World.menuItemIndex >= keys.length) World.menuItemIndex = 0;
-      if (!keys.length) ctx.fillText("行囊空空如也。", 112, 100);
-      keys.forEach(function (k, i) {
-        const DATA = global.GAME_DATA;
-        const def = DATA.items[k];
-        const r = [112, 96 + i * 20, 160, 18];
-        const sel = i === World.menuItemIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : DATA.rarityColor('item', k);
-        ctx.fillText("[" + DATA.rarityName('item', k) + "] " + def.name + " ×" + st.items[k], r[0] + 8, r[1] + 13);
-      });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 使用 · Esc 返回", 112, 184);
+      if (!keys.length && global.UI) global.UI.text(ctx, "行囊空空如也。", 192, 100, { align: 'center', color: '#b3a88d' });
+      const start = listWindowStart(World.menuItemIndex, keys.length, MENU_ITEM_VISIBLE);
+      for (let k = 0; k < MENU_ITEM_VISIBLE && start + k < keys.length; k++) {
+        const i = start + k, key = keys[i], def = DATA.items[key];
+        const r = menuItemRect(k);
+        const label = "[" + DATA.rarityName('item', key) + "] " + def.name + " ×" + st.items[key];
+        if (global.UI) {
+          global.UI.button(ctx, r, global.UI.truncate(ctx, label, 160, '9px sans-serif'), {
+            selected: i === World.menuItemIndex,
+            color: DATA.rarityColor('item', key),
+            size: 9
+          });
+        }
+      }
+      if (global.UI) {
+        if (keys.length > MENU_ITEM_VISIBLE) global.UI.text(ctx, (World.menuItemIndex + 1) + "/" + keys.length, 280, 44, { size: 9, align: 'right', color: '#b3a88d' });
+        global.UI.text(ctx, "Enter 使用 · Esc 返回", 192, 199, { size: 9, align: 'center', color: '#b3a88d' });
+      }
     } else if (World.menuPage === 'quest') {
       const st = World.state, DATA = global.GAME_DATA;
-      let rowY = 88;
-      // 主线区块
+      ctx.save();
+      ctx.beginPath(); ctx.rect(100, 34, 184, 170); ctx.clip();
+      let y = 46;
+      const put = function (txt, x, yy, color, bold) {
+        if (global.UI) global.UI.text(ctx, txt, x, yy, { size: 9, color: color || '#e8dcc4', bold: !!bold });
+      };
+      put("【主线】", 104, y, '#e8b25c', true); y += 11;
       const q = DATA.currentQuest(st);
-      ctx.fillStyle = '#c98d4b'; ctx.font = '10px sans-serif';
-      ctx.fillText("【主线】", 112, rowY); rowY += 16;
       if (q) {
-        ctx.fillStyle = '#e8dcc4';
-        ctx.fillText(q.title, 112, rowY); rowY += 15;
-        ctx.fillStyle = '#b3a88d';
-        ctx.fillText(q.desc, 112, rowY); rowY += 14;
-        if (q.needKills) {
-          ctx.fillText("讨伐进度：" + Math.min(st.kills, q.needKills) + " / " + q.needKills, 112, rowY); rowY += 14;
-        }
-      } else {
-        ctx.fillStyle = '#e8dcc4';
-        ctx.fillText("主线已阶段性完成", 112, rowY); rowY += 15;
-      }
-      // 后日谈区块（阶段性结局之后的过渡章节；未解锁时仅显示占位，不改动主线分区）
-      const pq = DATA.currentPostQuest(st);
-      const postStage = DATA.postStage(st);
-      ctx.fillStyle = '#c98d4b';
-      ctx.fillText("【后日谈】", 112, rowY); rowY += 16;
+        put(UI.truncate(ctx, q.title, 168, '9px sans-serif'), 104, y); y += 11;
+        const dl = UI.wrapText(ctx, q.desc, 170, '9px sans-serif').slice(0, 2);
+        dl.forEach(function (seg) { put(seg, 104, y, '#b3a88d'); y += 10; });
+        if (q.needKills) { put("讨伐进度：" + Math.min(st.kills, q.needKills) + " / " + q.needKills, 104, y, '#b3a88d'); y += 10; }
+      } else { put("主线已阶段性完成", 104, y); y += 11; }
+      y += 3;
+      const pq = DATA.currentPostQuest(st), postStage = DATA.postStage(st);
+      put("【后日谈】", 104, y, '#e8b25c', true); y += 11;
       if (pq) {
-        ctx.fillStyle = '#e8dcc4';
-        ctx.fillText(pq.title, 112, rowY); rowY += 15;
-        ctx.fillStyle = '#b3a88d';
-        ctx.fillText(pq.desc, 112, rowY); rowY += 14;
-      } else if (postStage >= 0) {
-        ctx.fillStyle = '#e8dcc4';
-        ctx.fillText("后日谈已完成", 112, rowY); rowY += 15;
-      } else {
-        ctx.fillStyle = '#b3a88d';
-        ctx.fillText("（暂未解锁）", 112, rowY); rowY += 15;
-      }
-      // 支线区块（独立记录，与主线阶段、赏金首互不干扰）
-      ctx.fillStyle = '#c98d4b';
-      ctx.fillText("【支线】", 112, rowY); rowY += 16;
-      (DATA.sideQuests || []).forEach(function (sq) {
+        put(UI.truncate(ctx, pq.title, 168, '9px sans-serif'), 104, y); y += 11;
+        const pl = UI.wrapText(ctx, pq.desc, 170, '9px sans-serif').slice(0, 2);
+        pl.forEach(function (seg) { put(seg, 104, y, '#b3a88d'); y += 10; });
+      } else if (postStage >= 0) { put("后日谈已完成", 104, y); y += 11; }
+      else { put("（暂未解锁）", 104, y, '#b3a88d'); y += 11; }
+      y += 3;
+      put("【支线】", 104, y, '#e8b25c', true); y += 11;
+      const side = DATA.sideQuests || [];
+      for (let i = 0; i < side.length; i++) {
+        const sq = side[i];
         const rec = st.sideQuests && st.sideQuests[sq.id];
-        const state = rec ? rec.state : 'available';
+        const stt = rec ? rec.state : 'available';
         let label = sq.title;
-        if (state === 'active') {
-          const prog = DATA.sideProgress(st, sq);
-          label += "  " + Math.min(prog, sq.needKills || sq.needCount) + " / " + (sq.needKills || sq.needCount);
-        } else if (state === 'done') {
-          label += "  ✓";
-        }
-        ctx.fillStyle = state === 'done' ? '#7fb7b8' : '#e8dcc4';
-        ctx.fillText(label, 118, rowY); rowY += 14;
-      });
-      const bountyKeys = Object.keys(st.bounties || {});
-      ctx.fillStyle = '#b3a88d';
-      if (bountyKeys.length) {
-        ctx.fillText("已讨伐赏金首：" + bountyKeys.map(function (id) { return DATA.enemies[id].name; }).join("、"), 112, 176);
-      } else {
-        ctx.fillText("暂无已讨伐的赏金首。", 112, 176);
+        if (stt === 'active') label += " " + Math.min(DATA.sideProgress(st, sq), sq.needKills || sq.needCount) + "/" + (sq.needKills || sq.needCount);
+        else if (stt === 'done') label += " ✓";
+        const col = i % 2, row = Math.floor(i / 2);
+        put(UI.truncate(ctx, label, 82, '9px sans-serif'), 104 + col * 88, y + row * 10, stt === 'done' ? '#7fb7b8' : '#e8dcc4');
       }
-      ctx.fillText("Esc 返回", 112, 190);
+      y += Math.ceil(side.length / 2) * 10;
+      const bountyKeys = Object.keys(st.bounties || {});
+      const bTxt = bountyKeys.length ? ("已讨伐赏金首：" + bountyKeys.map(function (id) { return DATA.enemies[id].name; }).join("、")) : "暂无已讨伐的赏金首。";
+      put(UI.truncate(ctx, bTxt, 170, '9px sans-serif'), 104, Math.min(y + 2, 192), '#b3a88d');
+      ctx.restore();
     }
   }
 
   function drawMemberStatus(ctx, m, x, y) {
     const DATA = global.GAME_DATA;
     const atk = DATA.memberAtk(m), def = DATA.memberDef(m);
+    if (global.UI) {
+      global.UI.text(ctx, m.name + "  Lv." + m.level, x, y, { size: 10, bold: true });
+      global.UI.bar(ctx, x, y + 5, 112, 5, m.hp / m.maxHp, '#e89a4a');
+      global.UI.text(ctx, "HP " + m.hp + "/" + m.maxHp + "  攻 " + atk + "  防 " + def, x, y + 22, { size: 9, color: '#b3a88d' });
+      global.UI.text(ctx, "EXP " + m.xp + "/" + m.nextXp, x, y + 34, { size: 9, color: '#b3a88d' });
+      return;
+    }
     ctx.fillStyle = '#e8dcc4';
     ctx.fillText(m.name + "  Lv." + m.level, x, y);
     ctx.fillStyle = '#b3a88d';
     ctx.fillText("HP " + m.hp + "/" + m.maxHp + "  攻击 " + atk + "  防御 " + def, x, y + 16);
     ctx.fillText("EXP " + m.xp + "/" + m.nextXp, x, y + 30);
-  }
-
-  function renderGarage(ctx) {
-    const g = World.garage, st = World.state, t = st.tank;
-    const def = global.GAME_DATA.tankDefs[t.chassis];
-    panel(ctx, 72, 48, 240, 160);
-    ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
-    ctx.fillText("战车车库", 88, 68);
-
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-    ctx.fillText(def.name + " · 载重 " + global.GAME_DATA.tankLoad(t) + "/" + t.capacity, 88, 86);
-    bar(ctx, 88, 92, 96, t.hp / t.maxHp, '#e89a4a');
-    ctx.fillStyle = '#b3a88d';
-    ctx.fillText("HP " + t.hp + "/" + t.maxHp, 190, 98);
-    bar(ctx, 88, 102, 96, t.armor / t.maxArmor, '#7fb7b8');
-    ctx.fillText("装甲 " + t.armor + "/" + t.maxArmor, 190, 108);
-
-    if (g.page === 'weapon') {
-      const list = garageWeaponList();
-      list.forEach(function (e, i) {
-        const r = [88, 118 + i * 20, 208, 18];
-        const sel = i === g.weaponIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        const slotName = e.def.slot === 'main' ? '主炮' : (e.def.slot === 'se' ? 'SE' : '副炮');
-        const tag = e.equipped ? ' ●' : (e.bag > 0 ? ' 袋×' + e.bag : '');
-        ctx.fillText(slotName + " " + e.def.name + " 攻" + e.def.atk + " 重" + e.def.weight + tag, r[0] + 8, r[1] + 13);
-      });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 换装 / 卸下 · Esc 返回", 88, 196);
-      return;
-    }
-
-    if (g.page === 'chassis') {
-      const list = garageChassisList();
-      list.forEach(function (e, i) {
-        const r = [88, 118 + i * 22, 208, 18];
-        const sel = i === g.chassisIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        const status = e.active ? ' 使用中' : (e.rented ? ' 已租用' : ' 租金 ' + e.def.rent + ' G');
-        ctx.fillText(e.def.name + " HP" + e.def.maxHp + " 甲" + e.def.maxArmor + " 载" + e.def.capacity + status, r[0] + 8, r[1] + 13);
-      });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 租用 / 切换 · Esc 返回", 88, 196);
-      return;
-    }
-
-    if (g.page === 'mod') {
-      const list = garageModList();
-      list.forEach(function (e, i) {
-        const r = [88, 116 + i * 20, 208, 18];
-        const sel = i === g.modIndex;
-        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-        ctx.fillRect(r[0], r[1], r[2], r[3]);
-        ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-        const costText = e.maxed ? " 满级" : " " + e.cost + " G";
-        ctx.fillText(e.def.name + " Lv." + e.level + "/" + e.def.max + costText, r[0] + 8, r[1] + 13);
-      });
-      ctx.fillStyle = '#b3a88d'; ctx.fillText("Enter 升级 · Esc 返回", 88, 196);
-      return;
-    }
-
-    GARAGE_MENU.forEach(function (label, i) {
-      const r = [88, 114 + i * 18, 208, 16];
-      const sel = i === g.index;
-      ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-      ctx.fillRect(r[0], r[1], r[2], r[3]);
-      ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-      ctx.fillText(label, r[0] + 10, r[1] + 12);
-    });
-    ctx.fillStyle = '#b3a88d';
-    ctx.fillText("修理费：" + repairCost() + " G", 88, 196);
   }
 
   function shopStatText(entry) {
@@ -1691,55 +1688,197 @@
     return " 攻" + entry.def.atk + " 重" + entry.def.weight;
   }
 
-  function renderShop(ctx) {
-    const sh = World.shop, st = World.state;
-    const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
-    panel(ctx, 72, 48, 240, 160);
-    ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
-    ctx.fillText(sh.mode === 'buy' ? "商店 · 购买" : "商店 · 出售", 88, 68);
-    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-    ctx.fillText("G " + st.hunter.money, 230, 68);
+  const GARAGE_LIST_VISIBLE = 6;
+  const GARAGE_ROW_H = 14, GARAGE_ROW_GAP = 2, GARAGE_LIST_Y = 86;
+  function garageRowRect(k) { return [60, GARAGE_LIST_Y + k * (GARAGE_ROW_H + GARAGE_ROW_GAP), 264, GARAGE_ROW_H]; }
 
-    // 购买 / 出售模式标签
+  function renderGarage(ctx) {
+    const g = World.garage, st = World.state, t = st.tank;
+    const DATA = global.GAME_DATA;
+    const def = DATA.tankDefs[t.chassis];
+    if (global.UI) {
+      global.UI.dim(ctx, 0.45);
+      global.UI.panel(ctx, 44, 8, 296, 194, { title: '战车车库' });
+      if (g.page === 'weapon' || g.page === 'chassis' || g.page === 'mod') {
+        const total = g.page === 'weapon' ? garageWeaponList().length : (g.page === 'chassis' ? garageChassisList().length : garageModList().length);
+        if (total > GARAGE_LIST_VISIBLE) {
+          const sel = g.page === 'weapon' ? g.weaponIndex : (g.page === 'chassis' ? g.chassisIndex : g.modIndex);
+          global.UI.text(ctx, (sel + 1) + "/" + total, 328, 22, { size: 9, align: 'right', color: '#b3a88d' });
+        }
+      }
+    } else {
+      panel(ctx, 72, 48, 240, 160);
+    }
+
+    // 战车预览（右上角，2× 描边精灵 + 地面投影）
+    const sp = global.SPRITES.get('tank');
+    if (sp && global.UI) {
+      if (global.Lighting && global.Lighting.groundShadow) global.Lighting.groundShadow(ctx, 278, 66, 28, 5, 0.30);
+      global.SPRITES.draw(ctx, sp, 254, 32, 2, false);
+    }
+
+    if (global.UI) {
+      global.UI.text(ctx, def.name + " · 载重 " + DATA.tankLoad(t) + "/" + t.capacity, 60, 44, { size: 10 });
+      global.UI.bar(ctx, 60, 50, 112, 7, t.hp / t.maxHp, '#e89a4a');
+      global.UI.text(ctx, "HP " + t.hp + "/" + t.maxHp, 178, 57, { size: 9, color: '#b3a88d' });
+      global.UI.bar(ctx, 60, 64, 112, 7, t.armor / t.maxArmor, '#7fb7b8');
+      global.UI.text(ctx, "装甲 " + t.armor + "/" + t.maxArmor, 178, 71, { size: 9, color: '#b3a88d' });
+      ctx.fillStyle = 'rgba(94,107,87,.45)'; ctx.fillRect(60, 82, 264, 1);
+    } else {
+      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      ctx.fillText(def.name + " · 载重 " + DATA.tankLoad(t) + "/" + t.capacity, 88, 86);
+      bar(ctx, 88, 92, 96, t.hp / t.maxHp, '#e89a4a');
+      ctx.fillStyle = '#b3a88d';
+      ctx.fillText("HP " + t.hp + "/" + t.maxHp, 190, 98);
+      bar(ctx, 88, 102, 96, t.armor / t.maxArmor, '#7fb7b8');
+      ctx.fillText("装甲 " + t.armor + "/" + t.maxArmor, 190, 108);
+    }
+
+    if (g.page === 'weapon') {
+      const list = garageWeaponList();
+      const start = listWindowStart(g.weaponIndex, list.length, GARAGE_LIST_VISIBLE);
+      for (let k = 0; k < GARAGE_LIST_VISIBLE && start + k < list.length; k++) {
+        const i = start + k, e = list[i];
+        const slotName = e.def.slot === 'main' ? '主炮' : (e.def.slot === 'se' ? 'SE' : '副炮');
+        const tag = e.equipped ? ' ●' : (e.bag > 0 ? ' 袋×' + e.bag : '');
+        const label = slotName + " " + e.def.name + " 攻" + e.def.atk + " 重" + e.def.weight + tag;
+        if (global.UI) {
+          global.UI.button(ctx, garageRowRect(k), global.UI.truncate(ctx, label, 246, '9px sans-serif'), { selected: i === g.weaponIndex, size: 9 });
+        }
+      }
+      if (global.UI) global.UI.text(ctx, "Enter 换装 / 卸下 · Esc 返回", 192, 193, { size: 9, align: 'center', color: '#b3a88d' });
+      return;
+    }
+
+    if (g.page === 'chassis') {
+      const list = garageChassisList();
+      const start = listWindowStart(g.chassisIndex, list.length, GARAGE_LIST_VISIBLE);
+      for (let k = 0; k < GARAGE_LIST_VISIBLE && start + k < list.length; k++) {
+        const i = start + k, e = list[i];
+        const status = e.active ? ' 使用中' : (e.rented ? ' 已租用' : ' 租金 ' + e.def.rent + ' G');
+        const label = e.def.name + " HP" + e.def.maxHp + " 甲" + e.def.maxArmor + " 载" + e.def.capacity + status;
+        if (global.UI) {
+          global.UI.button(ctx, garageRowRect(k), global.UI.truncate(ctx, label, 246, '9px sans-serif'), { selected: i === g.chassisIndex, size: 9 });
+        }
+      }
+      if (global.UI) global.UI.text(ctx, "Enter 租用 / 切换 · Esc 返回", 192, 193, { size: 9, align: 'center', color: '#b3a88d' });
+      return;
+    }
+
+    if (g.page === 'mod') {
+      const list = garageModList();
+      const start = listWindowStart(g.modIndex, list.length, GARAGE_LIST_VISIBLE);
+      for (let k = 0; k < GARAGE_LIST_VISIBLE && start + k < list.length; k++) {
+        const i = start + k, e = list[i];
+        const costText = e.maxed ? " 满级" : " " + e.cost + " G";
+        const label = e.def.name + " Lv." + e.level + "/" + e.def.max + costText;
+        if (global.UI) {
+          global.UI.button(ctx, garageRowRect(k), global.UI.truncate(ctx, label, 246, '9px sans-serif'), { selected: i === g.modIndex, size: 9 });
+        }
+      }
+      if (global.UI) global.UI.text(ctx, "Enter 升级 · Esc 返回", 192, 193, { size: 9, align: 'center', color: '#b3a88d' });
+      return;
+    }
+
+    GARAGE_MENU.forEach(function (label, i) {
+      menuRow(ctx, garageRowRect(i), i === g.index, label, false);
+    });
+    if (global.UI) {
+      global.UI.text(ctx, "修理费：" + repairCost() + " G", 192, 193, { size: 9, align: 'center', color: '#b3a88d' });
+    }
+  }
+
+  const SHOP_LIST_VISIBLE = 5;
+  const SHOP_ROW_H = 19, SHOP_ROW_GAP = 2, SHOP_LIST_Y = 66;
+  function shopRowRect(k) { return [50, SHOP_LIST_Y + k * (SHOP_ROW_H + SHOP_ROW_GAP), 284, SHOP_ROW_H]; }
+  const SHOP_TAB_Y = 36, SHOP_TAB_H = 16;
+  function shopModeTabRect(i) { return [50 + i * 56, SHOP_TAB_Y, 52, SHOP_TAB_H]; }
+  function shopPageTabRect(i) { return [170 + i * 56, SHOP_TAB_Y, 54, SHOP_TAB_H]; }
+
+  function renderShop(ctx) {
+    const sh = World.shop, st = World.state, DATA = global.GAME_DATA;
+    const list = sh.mode === 'buy' ? shopEntries() : sellEntries();
+    if (global.UI) {
+      global.UI.dim(ctx, 0.45);
+      global.UI.panel(ctx, 36, 12, 312, 192, { title: sh.mode === 'buy' ? "商店 · 购买" : "商店 · 出售" });
+      global.UI.text(ctx, "G " + st.hunter.money, 332, 26, { size: 10, align: 'right', color: '#e8b25c' });
+    } else {
+      panel(ctx, 72, 48, 240, 160);
+      ctx.fillStyle = '#c98d4b'; ctx.font = '11px sans-serif';
+      ctx.fillText(sh.mode === 'buy' ? "商店 · 购买" : "商店 · 出售", 88, 68);
+      ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
+      ctx.fillText("G " + st.hunter.money, 230, 68);
+    }
+
+    // 购买 / 出售模式标签 + 商品分类标签
     SHOP_MODES.forEach(function (label, i) {
       const mode = i === 0 ? 'buy' : 'sell';
       const sel = mode === sh.mode;
-      ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-      ctx.fillRect(88 + i * 56, 78, 50, 16);
-      ctx.fillStyle = sel ? '#1b1f20' : '#b3a88d';
-      ctx.fillText(label, 94 + i * 56, 90);
+      const r = shopModeTabRect(i);
+      if (global.UI) global.UI.button(ctx, r, label, { selected: sel, center: true, size: 9 });
     });
-    // 购买模式下显示商品分类标签
     if (sh.mode === 'buy') {
       SHOP_PAGES.forEach(function (label, i) {
         const sel = i === sh.page;
-        ctx.fillStyle = sel ? '#c98d4b' : 'transparent';
-        ctx.fillRect(152 + i * 56, 78, 52, 16);
-        ctx.fillStyle = sel ? '#1b1f20' : '#b3a88d';
-        ctx.fillText(label, 156 + i * 56, 90);
+        const r = shopPageTabRect(i);
+        if (global.UI) global.UI.button(ctx, r, label, { selected: sel, center: true, size: 8 });
       });
     }
+    if (global.UI) { ctx.fillStyle = 'rgba(94,107,87,.45)'; ctx.fillRect(50, 58, 284, 1); }
 
     if (!list.length) {
-      ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-      ctx.fillText(sh.mode === 'buy' ? "暂无在售商品。" : "背包中没有可出售的物品。", 88, 120);
+      if (global.UI) global.UI.text(ctx, sh.mode === 'buy' ? "暂无在售商品。" : "背包中没有可出售的物品。", 192, 108, { align: 'center', color: '#b3a88d' });
+      else { ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif'; ctx.fillText(sh.mode === 'buy' ? "暂无在售商品。" : "背包中没有可出售的物品。", 88, 120); }
     }
-    list.forEach(function (e, i) {
-      const r = [88, 104 + i * 18, 208, 16];
+    const start = listWindowStart(sh.index, list.length, SHOP_LIST_VISIBLE);
+    for (let k = 0; k < SHOP_LIST_VISIBLE && start + k < list.length; k++) {
+      const i = start + k, e = list[i];
+      const r = shopRowRect(k);
       const sel = i === sh.index;
-      ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-      ctx.fillRect(r[0], r[1], r[2], r[3]);
-      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(r[0], r[1], r[2], r[3]);
-      const DATA = global.GAME_DATA;
-      ctx.fillStyle = sel ? '#1b1f20' : DATA.rarityColor(e.kind, e.id);
-      const priceText = sh.mode === 'buy' ? e.def.price + " G" : e.price + " G";
-      ctx.fillText("[" + DATA.rarityName(e.kind, e.id) + "] " + e.def.name + shopStatText(e) + "  " + priceText, r[0] + 8, r[1] + 12);
-    });
-    ctx.fillStyle = '#b3a88d';
-    ctx.fillText(sh.mode === 'buy' ? "Enter 购买 · ←/→ 分类 · Tab 出售 · Esc 离开" : "Enter 出售 · Tab 购买 · Esc 离开", 88, 196);
+      const priceText = (sh.mode === 'buy' ? e.def.price : e.price) + " G";
+      const leftRaw = "[" + DATA.rarityName(e.kind, e.id) + "] " + e.def.name + shopStatText(e);
+      if (global.UI) {
+        global.UI.button(ctx, r, '', { selected: sel });
+        const left = global.UI.truncate(ctx, leftRaw, 284 - 70, '9px sans-serif');
+        global.UI.text(ctx, left, r[0] + 9, r[1] + 13, {
+          size: 9, color: sel ? '#1b1f20' : DATA.rarityColor(e.kind, e.id), shadow: !sel
+        });
+        global.UI.text(ctx, priceText, r[0] + r[2] - 8, r[1] + 13, {
+          size: 9, align: 'right', color: sel ? '#1b1f20' : '#e8dcc4', shadow: !sel
+        });
+      } else {
+        ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
+        ctx.fillRect(r[0], r[1], r[2], r[3]);
+        ctx.fillStyle = sel ? '#1b1f20' : DATA.rarityColor(e.kind, e.id);
+        ctx.font = '10px sans-serif';
+        ctx.fillText(leftRaw + "  " + priceText, r[0] + 8, r[1] + 12);
+      }
+    }
+    if (global.UI) {
+      if (list.length > SHOP_LIST_VISIBLE) {
+        global.UI.text(ctx, (sh.index + 1) + "/" + list.length, 332, 62, { size: 8, align: 'right', color: '#b3a88d' });
+      }
+      global.UI.text(ctx,
+        sh.mode === 'buy' ? "Enter 购买 · ←/→ 分类 · Tab 出售 · Esc 离开" : "Enter 出售 · Tab 购买 · Esc 离开",
+        192, 197, { size: 9, align: 'center', color: '#b3a88d' });
+    } else {
+      ctx.fillStyle = '#b3a88d';
+      ctx.fillText(sh.mode === 'buy' ? "Enter 购买 · ←/→ 分类 · Tab 出售 · Esc 离开" : "Enter 出售 · Tab 购买 · Esc 离开", 88, 196);
+    }
   }
 
   function renderDialog(ctx) {
+    if (global.UI) {
+      global.UI.dim(ctx, 0.16);
+      global.UI.panel(ctx, 20, 140, 344, 66, {});
+      const line = World.dialog.lines[World.dialog.idx];
+      const lines = global.UI.wrapText(ctx, line, 316, '10px sans-serif').slice(0, 2);
+      lines.forEach(function (seg, i) {
+        global.UI.text(ctx, seg, 32, 162 + i * 16, { size: 10, color: '#e8dcc4' });
+      });
+      global.UI.text(ctx, "▼", 346, 196, { size: 10, color: '#e8b25c', align: 'right' });
+      return;
+    }
     panel(ctx, 24, 150, 336, 52);
     ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     const line = World.dialog.lines[World.dialog.idx];

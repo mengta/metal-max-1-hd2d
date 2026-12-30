@@ -12,6 +12,7 @@
   const Main = {
     scene: 'title',       // title | slots | intro | world
     titleIndex: 0,
+    titleTime: 0,
     slotIndex: 0,
     slotMode: 'new',      // new | continue（槽位选择模式）
     currentSlot: 0,       // 运行时当前槽索引（不强制写入存档）
@@ -123,6 +124,7 @@
 
   function handleGameKey(key) {
     if (Main.scene === 'title') {
+      if (key === 'Escape' && helpOpen) { helpOpen = false; return; }
       const choices = titleChoices();
       if (key === 'ArrowUp' || key === 'KeyW') { Main.titleIndex = (Main.titleIndex + choices.length - 1) % choices.length; Sound.cursor(); }
       else if (key === 'ArrowDown' || key === 'KeyS') { Main.titleIndex = (Main.titleIndex + 1) % choices.length; Sound.cursor(); }
@@ -309,78 +311,218 @@
 
   /* ---------- 渲染 ---------- */
 
+  /* ---------- 标题 / 存档 / 开场渲染（像素风 HD-2D 标题构图 + 统一 UI） ---------- */
+
+  let titleBg = null;
+  function tHash(x, y, seed) {
+    let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul((seed | 0) + 1, 2246822519)) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  function tBayer(x, y) {
+    const b = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    return (b[((y & 3) << 2) | (x & 3)] + 0.5) / 16;
+  }
+  function tCircle(g, cx, cy, r, color) {
+    g.fillStyle = color;
+    const rr = Math.round(r);
+    for (let dy = -rr; dy <= rr; dy++) {
+      const t = dy / (rr + 0.01);
+      const w = Math.round(rr * Math.sqrt(Math.max(0, 1 - t * t)));
+      if (w > 0) g.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2, 1);
+    }
+  }
+
+  function buildTitleBg() {
+    const c = document.createElement('canvas');
+    c.width = 384; c.height = 216;
+    const g = c.getContext('2d');
+    const W = 384, H = 216;
+
+    // 1) 天空：8 段暖色像素带 + Bayer 抖动过渡
+    const sky = ['#121617', '#181615', '#221a16', '#2f2118', '#3e2a1b', '#523620', '#6a4627', '#855630'];
+    const img = g.createImageData(W, 150);
+    const d = img.data;
+    const skyRgb = sky.map(function (hx) {
+      const n = parseInt(hx.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    });
+    for (let y = 0; y < 150; y++) {
+      const t = y / 150;
+      for (let x = 0; x < W; x++) {
+        const base = t * 7;
+        const v = Math.max(0, Math.min(6.999, base + (tBayer(x, y) - 0.5) * 0.85 + (tHash(x, y, 7) - 0.5) * 0.22));
+        const i0 = Math.floor(v);
+        const i1 = Math.min(7, i0 + 1);
+        const f = v - i0;
+        const col = f > (tHash(x, y, 9) > 0.5 ? 0.58 : 0.42) ? skyRgb[i1] : skyRgb[i0];
+        const o = (y * W + x) * 4;
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    // 稀疏星点
+    for (let i = 0; i < 38; i++) {
+      const sx = Math.floor(tHash(i, 3, 11) * W);
+      const sy = Math.floor(tHash(i, 7, 11) * 68);
+      g.fillStyle = i % 4 === 0 ? 'rgba(255,226,170,.5)' : 'rgba(230,220,200,.22)';
+      g.fillRect(sx, sy, 1, 1);
+    }
+    // 2) 落日（右侧，避让标题文字）
+    tCircle(g, 286, 122, 38, 'rgba(232,154,74,.10)');
+    tCircle(g, 286, 122, 30, 'rgba(232,154,74,.18)');
+    tCircle(g, 286, 122, 24, '#c97a3c');
+    tCircle(g, 286, 122, 20, '#e89a4a');
+    tCircle(g, 286, 122, 15, '#ffc36a');
+    // 3) 远山剪影（两层）
+    g.fillStyle = '#241b16';
+    g.beginPath(); g.moveTo(0, 150);
+    for (let x = 0; x <= W; x += 12) {
+      const yy = 112 - Math.sin(x * 0.021) * 9 - Math.sin(x * 0.055 + 1.1) * 4;
+      g.lineTo(x, yy);
+    }
+    g.lineTo(W, 150); g.closePath(); g.fill();
+    g.fillStyle = '#31241a';
+    g.beginPath(); g.moveTo(0, 150);
+    for (let x = 0; x <= W; x += 10) {
+      const yy = 131 - Math.sin(x * 0.033 + 0.6) * 5 - tHash(x, 2, 17) * 2;
+      g.lineTo(x, yy);
+    }
+    g.lineTo(W, 150); g.closePath(); g.fill();
+    // 4) 中景废墟轮廓 + 暖窗
+    g.fillStyle = '#1d1612';
+    [[16, 106, 18, 44], [38, 116, 12, 34], [54, 110, 10, 40], [70, 122, 16, 28],
+     [330, 112, 16, 38], [350, 120, 12, 30], [366, 106, 14, 44]].forEach(function (r, i) {
+      g.fillRect(r[0], r[1], r[2], r[3]);
+      if (i % 2 === 0) g.fillRect(r[0] + 3, r[1] - 4, 3, r[4]);
+    });
+    g.fillStyle = 'rgba(232,154,74,.5)';
+    [[22, 118], [44, 126], [60, 120], [336, 124], [354, 130], [370, 118]].forEach(function (p) {
+      g.fillRect(p[0], p[1], 2, 3);
+    });
+    // 远景电线杆
+    g.fillStyle = '#171210';
+    g.fillRect(104, 108, 2, 42); g.fillRect(96, 114, 18, 2); g.fillRect(98, 110, 14, 1);
+    // 5) 地面分层
+    for (let y = 150; y < H; y++) {
+      const t = (y - 150) / 66;
+      g.fillStyle = t < 0.35 ? '#473521' : (t < 0.7 ? '#3b2d1e' : '#2c2117');
+      g.fillRect(0, y, W, 1);
+      if (y % 11 === 0) { g.fillStyle = 'rgba(190,150,100,.10)'; g.fillRect(0, y, W, 1); }
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = Math.floor(tHash(i, 5, 21) * W);
+      const y = 154 + Math.floor(tHash(i, 9, 21) * 58);
+      g.fillStyle = i % 3 === 0 ? 'rgba(210,180,130,.22)' : 'rgba(20,14,8,.28)';
+      g.fillRect(x, y, 4 + Math.floor(tHash(i, 2, 21) * 8), 1);
+    }
+    // 6) 地面剪影：废弃战车（右侧，不与菜单重叠）
+    g.fillStyle = 'rgba(14,10,7,.45)'; g.fillRect(262, 196, 72, 4);
+    g.fillStyle = '#3a463c'; g.fillRect(266, 178, 56, 12);
+    g.fillStyle = '#4d5c4c'; g.fillRect(270, 174, 44, 4); g.fillRect(282, 166, 22, 8);
+    g.fillStyle = '#2f3a3c'; g.fillRect(292, 160, 34, 4); g.fillRect(324, 158, 6, 3);
+    g.fillStyle = '#1a1f1e'; g.fillRect(268, 190, 12, 6); g.fillRect(306, 190, 12, 6);
+    g.fillStyle = '#8a4b2e'; g.fillRect(274, 182, 8, 3); g.fillRect(312, 180, 6, 3);
+    // 7) 左侧前景岩石
+    g.fillStyle = '#1a1410'; g.fillRect(0, 186, 34, 30); g.fillRect(10, 176, 22, 12); g.fillRect(6, 170, 8, 8);
+    g.fillStyle = '#2b2118'; g.fillRect(0, 186, 34, 4);
+    // 8) 暗角
+    const vg = g.createLinearGradient(0, 0, W, H);
+    vg.addColorStop(0, 'rgba(10,8,6,.26)');
+    vg.addColorStop(0.45, 'rgba(10,8,6,0)');
+    vg.addColorStop(1, 'rgba(10,8,6,.42)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    return c;
+  }
+
   function renderTitle(ctx) {
-    ctx.fillStyle = '#1b1f20'; ctx.fillRect(0, 0, 384, 216);
-    // 落日
-    ctx.fillStyle = '#e89a4a';
-    ctx.beginPath(); ctx.arc(192, 78, 34, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1b1f20';
-    ctx.beginPath(); ctx.arc(192, 86, 30, 0, Math.PI); ctx.fill();
-    // 地面
-    ctx.fillStyle = '#3d3423'; ctx.fillRect(0, 150, 384, 66);
-    ctx.fillStyle = '#5a4630'; ctx.fillRect(0, 150, 384, 6);
-    // 像素战车剪影
-    ctx.fillStyle = '#5e6b57';
-    ctx.fillRect(150, 128, 84, 18);
-    ctx.fillStyle = '#3c4a52';
-    ctx.fillRect(176, 116, 30, 12);
-    ctx.fillRect(206, 119, 34, 4);
-    ctx.fillStyle = '#2d3435';
-    ctx.fillRect(156, 146, 14, 10); ctx.fillRect(214, 146, 14, 10);
+    if (!titleBg) titleBg = buildTitleBg();
+    ctx.drawImage(titleBg, 0, 0);
 
-    ctx.fillStyle = '#c98d4b'; ctx.font = 'bold 20px sans-serif';
-    ctx.fillText("废土赏金猎人", 128, 52);
-    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-    ctx.fillText("HD-2D 风格 · 可玩原型 Demo（原创素材）", 116, 70);
+    // 飘尘（克制、数量固定）
+    for (let i = 0; i < 10; i++) {
+      const sp = 7 + tHash(i, 3, 31) * 13;
+      let x = (tHash(i, 1, 31) * 420 - Main.titleTime * sp) % 420;
+      if (x < -10) x += 420;
+      const y = 44 + tHash(i, 2, 31) * 150;
+      ctx.fillStyle = 'rgba(240,214,170,' + (0.08 + tHash(i, 4, 31) * 0.12).toFixed(3) + ')';
+      ctx.fillRect(Math.round(x), Math.round(y + Math.sin(Main.titleTime * 1.3 + i) * 2), 1, 1);
+    }
 
+    // 标题（深色描边 + 沙金填充，与背景落日错开）
+    ctx.save();
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(14,11,8,.94)';
+    ctx.strokeText("废土赏金猎人", 192, 48);
+    ctx.fillStyle = '#e8b25c';
+    ctx.fillText("废土赏金猎人", 192, 48);
+    ctx.restore();
+    if (global.UI) {
+      ctx.fillStyle = '#8a4b2e'; ctx.fillRect(120, 57, 144, 1);
+      ctx.fillStyle = '#c98d4b'; ctx.fillRect(184, 56, 16, 3);
+      UI.text(ctx, "HD-2D 风格 · 可玩原型 Demo（原创素材）", 192, 70, { size: 9, align: 'center', color: '#c9b48f' });
+    }
+
+    // 菜单按钮
     const choices = titleChoices();
+    const btnW = 132, btnH = 22, gap = 5;
+    const totalH = choices.length * btnH + (choices.length - 1) * gap;
+    if (global.UI) UI.panel(ctx, 118, 82, 148, totalH + 20, {});
     Main.titleButtons = [];
     choices.forEach(function (label, i) {
-      const r = [132, 112 + i * 28, 120, 22];
-      const sel = i === Main.titleIndex;
-      ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-      ctx.fillRect(r[0], r[1], r[2], r[3]);
-      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(r[0], r[1], r[2], r[3]);
-      ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
-      ctx.fillText(label, r[0] + 12, r[1] + 15);
+      const r = [126, 92 + i * (btnH + gap), btnW, btnH];
+      if (global.UI) UI.button(ctx, r, label, { selected: i === Main.titleIndex, center: true, size: 10 });
       Main.titleButtons.push({ rect: r, label: label });
     });
 
     if (helpOpen) {
-      ctx.fillStyle = 'rgba(27,31,32,.95)'; ctx.fillRect(56, 86, 272, 124);
-      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(56, 86, 272, 124);
-      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-      ctx.fillText("· 方向键 / WASD：移动", 72, 110);
-      ctx.fillText("· 空格 / 回车：确认、对话推进", 72, 126);
-      ctx.fillText("· Esc / M：菜单（状态 / 装备 / 道具 / 存档）", 72, 142);
-      ctx.fillText("· E：乘骑 / 下车战车；V 车库，S 商店；站在 NPC 旁回车对话", 72, 158);
-      ctx.fillText("· 车库修理、换装武器、改装引擎 / 装甲 / 耐久 / SE 槽 / 火控、租用底盘", 72, 174);
-      ctx.fillText("· 商店购买武器 / 防具 / 战车武器；敌人集中攻击残血目标", 72, 190);
-      ctx.fillText("· 战斗指令：攻击 / 技能 / 防御 / 道具 / 逃跑；防御减伤，技能有冷却", 72, 206);
+      if (global.UI) {
+        UI.dim(ctx, 0.35);
+        UI.panel(ctx, 40, 34, 304, 172, { title: '操作说明' });
+        const helpLines = [
+          "· 方向键 / WASD：移动",
+          "· 空格 / 回车：确认、对话推进",
+          "· Esc / M：菜单（状态 / 装备 / 道具 / 存档）",
+          "· E：乘骑 / 下车战车；V 车库，S 商店；站在 NPC 旁回车对话",
+          "· 车库可修理、换装武器、改装引擎 / 装甲 / 耐久 / SE 槽 / 火控、租用底盘",
+          "· 商店购买武器 / 防具 / 战车武器；敌人集中攻击残血目标",
+          "· 战斗指令：攻击 / 技能 / 防御 / 道具 / 逃跑；防御减伤，技能有冷却",
+          "· 再次点击「操作说明」或按 Esc 关闭"
+        ];
+        let yy = 68;
+        helpLines.forEach(function (line) {
+          UI.wrapText(ctx, line, 272, '9px sans-serif').forEach(function (seg) {
+            if (yy <= 196) { UI.text(ctx, seg, 56, yy, { size: 9, color: '#d9ceb6' }); yy += 12; }
+          });
+        });
+      }
     }
   }
 
   function renderSlots(ctx) {
-    ctx.fillStyle = '#1b1f20'; ctx.fillRect(0, 0, 384, 216);
-    ctx.fillStyle = '#c98d4b'; ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(Main.slotMode === 'continue' ? "继续冒险 · 选择存档" : "开始新的冒险 · 选择存档", 92, 56);
-    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-    ctx.fillText(Main.slotMode === 'continue' ? "仅列出已有进度的槽位" : "空槽为新游戏；选中已有槽将覆盖", 92, 74);
+    if (!titleBg) titleBg = buildTitleBg();
+    ctx.drawImage(titleBg, 0, 0);
+    if (global.UI) UI.dim(ctx, 0.58);
+    if (global.UI) {
+      UI.panel(ctx, 52, 34, 280, 168, { title: Main.slotMode === 'continue' ? "继续冒险 · 选择存档" : "开始新的冒险 · 选择存档" });
+      UI.text(ctx, Main.slotMode === 'continue' ? "仅列出已有进度的槽位" : "空槽为新游戏；选中已有槽将覆盖", 68, 68, { size: 9, color: '#b3a88d' });
+    }
 
     const entries = slotEntries();
     Main.slotButtons = [];
     if (!entries.length) {
-      ctx.fillStyle = '#e8dcc4'; ctx.fillText("暂无存档，Esc 返回标题。", 112, 116);
+      if (global.UI) {
+        UI.text(ctx, "暂无存档，Esc 返回标题。", 192, 116, { align: 'center', color: '#e8dcc4' });
+        UI.text(ctx, "Esc 返回", 192, 190, { align: 'center', color: '#b3a88d', size: 9 });
+      }
       return;
     }
     entries.forEach(function (entry, i) {
-      const r = [72, 92 + i * 30, 240, 26];
+      const r = [68, 80 + i * 30, 248, 26];
       const sel = i === Main.slotIndex;
       const s = entry.summary;
-      ctx.fillStyle = sel ? '#c98d4b' : '#2d3435';
-      ctx.fillRect(r[0], r[1], r[2], r[3]);
-      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(r[0], r[1], r[2], r[3]);
-      ctx.fillStyle = sel ? '#1b1f20' : '#e8dcc4';
       let line;
       if (s.occupied) {
         line = "槽" + (entry.slot + 1) + "  Lv." + s.level + "  G" + s.money +
@@ -389,23 +531,27 @@
       } else {
         line = "槽" + (entry.slot + 1) + "  新游戏（空槽位）";
       }
-      ctx.font = '10px sans-serif';
-      ctx.fillText(truncate(line, 34), r[0] + 10, r[1] + 17);
+      if (global.UI) {
+        UI.button(ctx, r, UI.truncate(ctx, truncate(line, 34), 228, '9px sans-serif'), { selected: sel, size: 9 });
+      }
       Main.slotButtons.push({ rect: r, index: i, slot: entry.slot });
     });
-    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-    ctx.fillText("↑/↓ 选择 · 回车确认 · Esc 返回", 104, 196);
+    if (global.UI) UI.text(ctx, "↑/↓ 选择 · 回车确认 · Esc 返回", 192, 190, { size: 9, align: 'center', color: '#b3a88d' });
   }
 
   function renderIntro(ctx) {
-    ctx.fillStyle = '#1b1f20'; ctx.fillRect(0, 0, 384, 216);
-    ctx.fillStyle = '#242a2b'; ctx.fillRect(32, 60, 320, 100);
-    ctx.strokeStyle = '#3d4647'; ctx.strokeRect(32, 60, 320, 100);
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '11px sans-serif';
-    const line = global.GAME_DATA.intro[Main.introIdx];
-    ctx.fillText(line, 52, 108);
-    ctx.fillStyle = '#b3a88d'; ctx.font = '10px sans-serif';
-    ctx.fillText("空格 / 回车 继续 ▼", 140, 140);
+    if (!titleBg) titleBg = buildTitleBg();
+    ctx.drawImage(titleBg, 0, 0);
+    if (global.UI) UI.dim(ctx, 0.62);
+    if (global.UI) {
+      UI.panel(ctx, 32, 58, 320, 100, { title: '序幕' });
+      const line = global.GAME_DATA.intro[Main.introIdx];
+      const lines = UI.wrapText(ctx, line, 288, '10px sans-serif');
+      lines.slice(0, 3).forEach(function (seg, i) {
+        UI.text(ctx, seg, 48, 92 + i * 14, { size: 10, color: '#e8dcc4' });
+      });
+      UI.text(ctx, "空格 / 回车 继续 ▼", 192, 148, { size: 9, align: 'center', color: '#b3a88d' });
+    }
   }
 
   /* ---------- 主循环 ---------- */
@@ -415,6 +561,7 @@
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
     last = ts;
 
+    if (Main.scene === 'title') Main.titleTime += dt;
     if (global.Battle.active) global.Battle.update(dt);
     else if (Main.scene === 'world') global.World.update(dt);
     // 触屏方向键持续驱动；走既有 World.handleKey / Battle.handleKey 路径

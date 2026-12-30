@@ -248,6 +248,18 @@ const SCENES = [
       World.enter(s); World.gotoMap('town', 10, 8);
       World.menuOpen = true; World.menuPage = 'main'; World.menuIndex = 0;
   ` },
+  { name: 'menu_status', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('town', 10, 8);
+      World.menuOpen = true; World.menuPage = 'status';
+  ` },
+  { name: 'menu_quest', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('town', 10, 8);
+      World.menuOpen = true; World.menuPage = 'quest';
+  ` },
   { name: 'shop', script: `
       Main.scene = 'world'; Battle.active = false;
       var s = SAVE.freshState(); s.hunter.money = 120;

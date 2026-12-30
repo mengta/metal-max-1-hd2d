@@ -1312,6 +1312,7 @@
   /* ---------- 战斗 UI ---------- */
 
   function panelBg(ctx, x, y, w, h, title) {
+    if (global.UI) { global.UI.panel(ctx, x, y, w, h, { title: title || null, rivets: false }); return; }
     ctx.fillStyle = 'rgba(27,31,32,.94)';
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#3d4647';
@@ -1326,13 +1327,17 @@
     const anySkill = Object.keys(global.GAME_DATA.skills).some(skillUsable);
     ctx.font = '10px sans-serif';
     function drawCell(rect, label, sel, disabled, onClick, fontSize) {
-      ctx.fillStyle = sel ? '#c98d4b' : (disabled ? 'rgba(45,52,53,.55)' : '#2d3435');
-      ctx.fillRect(rect[0], rect[1], rect[2], rect[3]);
-      ctx.strokeStyle = '#3d4647';
-      ctx.strokeRect(rect[0] + 0.5, rect[1] + 0.5, rect[2] - 1, rect[3] - 1);
-      ctx.fillStyle = disabled ? '#7d7563' : (sel ? '#1b1f20' : '#e8dcc4');
-      ctx.font = (fontSize || 10) + 'px sans-serif';
-      ctx.fillText(label, rect[0] + 8, rect[1] + Math.floor(rect[3] / 2) + 4);
+      if (global.UI) {
+        global.UI.button(ctx, rect, label, { selected: sel, disabled: disabled, size: fontSize || 10 });
+      } else {
+        ctx.fillStyle = sel ? '#c98d4b' : (disabled ? 'rgba(45,52,53,.55)' : '#2d3435');
+        ctx.fillRect(rect[0], rect[1], rect[2], rect[3]);
+        ctx.strokeStyle = '#3d4647';
+        ctx.strokeRect(rect[0] + 0.5, rect[1] + 0.5, rect[2] - 1, rect[3] - 1);
+        ctx.fillStyle = disabled ? '#7d7563' : (sel ? '#1b1f20' : '#e8dcc4');
+        ctx.font = (fontSize || 10) + 'px sans-serif';
+        ctx.fillText(label, rect[0] + 8, rect[1] + Math.floor(rect[3] / 2) + 4);
+      }
       Battle.buttons.push({ rect: rect, action: onClick });
     }
 
@@ -1506,11 +1511,16 @@
     });
 
     // 日志框
-    ctx.fillStyle = 'rgba(27,31,32,.92)';
-    ctx.fillRect(12, 150, 210, 56);
-    ctx.strokeStyle = '#3d4647'; ctx.strokeRect(12, 150, 210, 56);
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
-    Battle.log.forEach(function (line, i) { ctx.fillText(line, 20, 166 + i * 14); });
+    if (global.UI) {
+      global.UI.panel(ctx, 12, 150, 210, 56, { fill: 'rgba(27,31,32,.92)', rivets: false });
+      Battle.log.forEach(function (line, i) { global.UI.text(ctx, line, 20, 166 + i * 14, { size: 10, color: '#e8dcc4' }); });
+    } else {
+      ctx.fillStyle = 'rgba(27,31,32,.92)';
+      ctx.fillRect(12, 150, 210, 56);
+      ctx.strokeStyle = '#3d4647'; ctx.strokeRect(12, 150, 210, 56);
+      ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
+      Battle.log.forEach(function (line, i) { ctx.fillText(line, 20, 166 + i * 14); });
+    }
 
     // 指令区（2 列网格，5 项全部可见）
     Battle.buttons = [];
@@ -1521,10 +1531,6 @@
   }
 
   function drawMemberPanel(ctx, m, x, y) {
-    ctx.fillStyle = 'rgba(27,31,32,.85)';
-    ctx.fillRect(x, y, 150, 26);
-    ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, 150, 26);
-    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     const st = Battle.status[memberKey(m)];
     let mark = "";
     if (st) {
@@ -1532,6 +1538,17 @@
       if (st.paralyze > 0) mark += " 麻";
       if (st.defDown > 0) mark += " 破";
     }
+    if (global.UI) {
+      global.UI.panel(ctx, x, y, 150, 26, { fill: 'rgba(27,31,32,.86)', rivets: false });
+      global.UI.text(ctx, m.name + " Lv." + m.level + mark, x + 7, y + 12, { size: 10, color: '#e8dcc4' });
+      global.UI.bar(ctx, x + 70, y + 4, 72, 5, m.hp / m.maxHp, '#e89a4a');
+      global.UI.text(ctx, "HP " + m.hp + "/" + m.maxHp, x + 7, y + 22, { size: 9, color: '#b3a88d' });
+      return;
+    }
+    ctx.fillStyle = 'rgba(27,31,32,.85)';
+    ctx.fillRect(x, y, 150, 26);
+    ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, 150, 26);
+    ctx.fillStyle = '#e8dcc4'; ctx.font = '10px sans-serif';
     ctx.fillText(m.name + " Lv." + m.level + mark, x + 6, y + 12);
     bar(ctx, x + 70, y + 4, 72, m.hp / m.maxHp, '#e89a4a');
     ctx.fillStyle = '#b3a88d';
@@ -1539,6 +1556,14 @@
   }
 
   function drawTankPanel(ctx, t, x, y) {
+    if (global.UI) {
+      global.UI.panel(ctx, x, y, 150, 26, { fill: 'rgba(27,31,32,.86)', rivets: false });
+      global.UI.text(ctx, t.name, x + 7, y + 12, { size: 10, color: '#7fb7b8' });
+      global.UI.bar(ctx, x + 70, y + 4, 34, 5, t.hp / t.maxHp, '#e89a4a');
+      global.UI.bar(ctx, x + 108, y + 4, 34, 5, t.armor / t.maxArmor, '#7fb7b8');
+      global.UI.text(ctx, "HP " + t.hp + "/" + t.maxHp + " 甲 " + t.armor + "/" + t.maxArmor, x + 7, y + 22, { size: 9, color: '#b3a88d' });
+      return;
+    }
     ctx.fillStyle = 'rgba(27,31,32,.85)';
     ctx.fillRect(x, y, 150, 26);
     ctx.strokeStyle = '#3d4647'; ctx.strokeRect(x, y, 150, 26);
