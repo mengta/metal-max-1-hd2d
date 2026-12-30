@@ -166,6 +166,31 @@ const SCENES = [
       var s = SAVE.freshState(); s.hunter.money = 120;
       World.enter(s); World.gotoMap('bunker', 8, 8);
   ` },
+  { name: 'gate', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('gate', 11, 7);
+  ` },
+  { name: 'watch', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('watch', 10, 8);
+  ` },
+  { name: 'camp', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('camp', 10, 6);
+  ` },
+  { name: 'fort', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('fort', 10, 6);
+  ` },
+  { name: 'mine', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('mine', 10, 8);
+  ` },
   { name: 'tank', script: `
       Main.scene = 'world'; Battle.active = false;
       var s = SAVE.freshState(); s.hunter.money = 120; s.tank.aboard = true;

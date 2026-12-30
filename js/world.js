@@ -1368,6 +1368,10 @@
       if (aboard) {
         global.Lighting.add({ x: World.x * TILE + 30, y: World.y * TILE + 10, radius: 26, color: '#ffd489', intensity: 0.15, flicker: 0.02 });
       }
+      // 地牢主题：玩家周身微弱环光，保证暗处角色可读
+      if (theme === 'dungeon') {
+        global.Lighting.add({ x: World.x * TILE + 8, y: World.y * TILE + 8, radius: 48, color: '#a8d8d0', intensity: 0.26, flicker: 0.02 });
+      }
       if (fx) {
         global.Lighting.add({ x: World.x * TILE + 8, y: World.y * TILE + 12, radius: 38, color: '#ffe2a8', intensity: 0.26 * fxK });
       }

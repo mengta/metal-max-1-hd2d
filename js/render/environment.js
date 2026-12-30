@@ -508,6 +508,70 @@
     fill(g, cx - 1, cy - 13, 2, 1, '#c98d4b');
   }
 
+  function drawTrailSign(g, cx, cy, kind) {
+    // 荒野小型路标（不喧宾夺主）：kind = 'town' 显示小房顶图标，否则显示箭头
+    fill(g, cx - 5, cy + 3, 11, 5, 'rgba(76,56,30,.32)');
+    fill(g, cx - 1, cy - 8, 3, 15, '#4b3521');
+    fill(g, cx - 1, cy - 8, 1, 15, '#77583a');
+    fill(g, cx - 6, cy - 12, 12, 6, '#262c2e');
+    fill(g, cx - 5, cy - 11, 10, 4, '#3b4447');
+    if (kind === 'town') {
+      fill(g, cx - 3, cy - 8, 1, 3, '#e8dcc4');
+      fill(g, cx - 2, cy - 9, 3, 1, '#e89a4a');
+      fill(g, cx, cy - 8, 1, 3, '#e8dcc4');
+    } else {
+      fill(g, cx - 3, cy - 10, 5, 1, '#e8dcc4');
+      fill(g, cx + 1, cy - 11, 2, 1, '#e8dcc4');
+      fill(g, cx + 1, cy - 9, 2, 1, '#e8dcc4');
+      fill(g, cx - 3, cy - 8, 3, 1, '#c98d4b');
+    }
+  }
+
+  function drawWildBunkerEntrance(g, cx, cy, seed, lights) {
+    // 荒野里的地下设施入口（通往掩体 / 地牢）：混凝土门框 + 向下台阶 + 冷光
+    fill(g, cx - 13, cy + 4, 26, 8, 'rgba(18,14,8,.4)');
+    fill(g, cx - 12, cy - 12, 24, 22, '#4b4b42');
+    fill(g, cx - 12, cy - 12, 24, 3, '#74745f');
+    fill(g, cx - 9, cy - 9, 18, 18, '#11181b');
+    fill(g, cx - 8, cy - 2, 16, 3, '#2f444b');
+    fill(g, cx - 7, cy + 2, 14, 3, '#3e5f68');
+    fill(g, cx - 6, cy + 5, 12, 2, '#54818c');
+    fill(g, cx - 4, cy - 8, 8, 2, '#7fb7b8');
+    fill(g, cx - 5, cy - 14, 10, 3, '#3a3a32');
+    for (let i = 0; i < 4; i++) {
+      fill(g, cx - 12 + i * 6, cy + 8, 3, 2, i & 1 ? '#2b2620' : '#c98d4b');
+    }
+    if (lights) lights.push({ x: cx, y: cy - 4, radius: 30, color: '#7fb7b8', intensity: 0.22, flicker: 0.05 });
+  }
+
+  function drawTownHatch(g, cx, cy, seed, lights) {
+    // 城镇/据点里的地下入口（通往矿道/掩体的阶梯）
+    fill(g, cx - 9, cy + 4, 18, 7, 'rgba(20,14,8,.35)');
+    fill(g, cx - 10, cy - 9, 20, 16, '#2f2921');
+    fill(g, cx - 9, cy - 8, 18, 14, '#161a1c');
+    fill(g, cx - 8, cy - 7, 16, 4, '#2b3438');
+    fill(g, cx - 7, cy - 2, 14, 3, '#33454b');
+    fill(g, cx - 6, cy + 2, 12, 3, '#3f5b63');
+    fill(g, cx - 11, cy - 11, 22, 3, '#5a4a37');
+    fill(g, cx - 3, cy - 5, 6, 1, '#7fb7b8');
+    if (lights) lights.push({ x: cx, y: cy, radius: 30, color: '#7fb7b8', intensity: 0.22, flicker: 0.05 });
+  }
+
+  function drawMineCart(g, cx, baseY) {
+    // 矿车轮与车身（纯视觉）
+    fill(g, cx - 10, baseY - 10, 20, 9, '#3c4a52');
+    fill(g, cx - 10, baseY - 10, 20, 2, '#5a6b74');
+    fill(g, cx - 8, baseY - 13, 16, 4, '#4a4030');
+    fill(g, cx - 6, baseY - 15, 4, 2, '#8a6b3a');
+    fill(g, cx - 1, baseY - 16, 4, 3, '#7fb7b8');
+    fill(g, cx + 4, baseY - 14, 3, 2, '#c98d4b');
+    fill(g, cx - 9, baseY - 1, 5, 5, '#22282a');
+    fill(g, cx + 4, baseY - 1, 5, 5, '#22282a');
+    fill(g, cx - 8, baseY, 3, 3, '#4a5457');
+    fill(g, cx + 5, baseY, 3, 3, '#4a5457');
+    fill(g, cx - 8, baseY + 5, 16, 2, 'rgba(16,12,6,.3)');
+  }
+
   function drawTownProp(g, x, y, seed, ch) {
     // 'o' 等环境点：沙堆 / 石块 / 灌木
     const v = hash2(x, y, seed);
@@ -551,6 +615,18 @@
         else if (ch === 'R' || ch === 'T') solids.push({ ch: ch, x: mx * TILE, y: my * TILE });
       }
     }
+    // 没有 G/X 字符的 transition 位置（如堡垒→矿道）也补齐视觉提示；
+    // 若紧邻已有 G/X 出口则复用原出口标记，避免双标记叠压。
+    if (map.transitions) {
+      map.transitions.forEach(function (tr) {
+        if (rows[tr.y] && (rows[tr.y][tr.x] === 'G' || rows[tr.y][tr.x] === 'X')) return;
+        const nearExit = exits.some(function (e) {
+          return Math.abs(e.x - (tr.x * TILE + 8)) <= 16 && Math.abs(e.y - (tr.y * TILE + 8)) <= 16;
+        });
+        if (nearExit) return;
+        exits.push({ ch: 'H', x: tr.x * TILE + 8, y: tr.y * TILE + 8 });
+      });
+    }
 
     // 3) 地面装饰（灌木 / 石块 / 沙堆）；先画装饰再画道路，避免灌木石块压在路面上
     for (let my = 1; my < mh - 1; my++) {
@@ -584,6 +660,14 @@
       drawRoadPath(g, pts, k === 'V' ? 14 : 11, seed + 40);
     });
     if (gate) drawRoadPath(g, [{ x: gate.x - 8, y: gate.y - 24 }, { x: gate.x - 8, y: Math.min(h - TILE, gate.y + 24) }], 14, seed + 41);
+    // 营地 / 堡垒的内部便道
+    if (mapId === 'camp') {
+      drawRoadPath(g, [{ x: gate ? gate.x : w / 2, y: gate ? gate.y - 6 : h - 30 }, { x: gate ? gate.x : w / 2, y: 118 }, { x: 204, y: 100 }], 10, seed + 44);
+      drawRoadPath(g, [{ x: 204, y: 100 }, { x: 128, y: 80 }], 8, seed + 45);
+    } else if (mapId === 'fort') {
+      drawRoadPath(g, [{ x: gate ? gate.x : w / 2, y: gate ? gate.y - 6 : h - 30 }, { x: gate ? gate.x : w / 2, y: 104 }, { x: 184, y: 74 }, { x: 120, y: 48 }], 10, seed + 46);
+      drawRoadPath(g, [{ x: 184, y: 74 }, { x: 250, y: 72 }], 8, seed + 47);
+    }
     g.restore();
 
     // 5) 城墙 / 边界
@@ -605,11 +689,33 @@
       const s = doors.S;
       draws.push({ y: s.y, fn: function () { drawShop(g, s.x, s.y, lights); } });
     }
+    // 商队营地：帐篷 / 篝火 / 货堆 / 旗帜
+    if (mapId === 'camp') {
+      draws.push({ y: 46, fn: function () { drawTent(g, 126, 46, lights); } });
+      draws.push({ y: 64, fn: function () { drawTent(g, 266, 64, lights); } });
+      draws.push({ y: 120, fn: function () { drawTent(g, 68, 120, lights); } });
+      draws.push({ y: 102, fn: function () { drawCampfire(g, 204, 100, lights); } });
+      draws.push({ y: 78, fn: function () { drawSupplyCrates(g, 124, 78, seed + 70); } });
+      draws.push({ y: 158, fn: function () { drawBanner(g, 134, 158, '#8a4b2e'); } });
+      draws.push({ y: 158, fn: function () { drawBanner(g, 214, 158, '#5e6b57'); } });
+    }
+    // 边境堡垒：哨塔 / 沙袋防线 / 补给 / 旗帜
+    if (mapId === 'fort') {
+      draws.push({ y: 72, fn: function () { drawFortBunker(g, 262, 70, lights); } });
+      draws.push({ y: 164, fn: function () { drawSandbagWall(g, 122, 162, 4); } });
+      draws.push({ y: 164, fn: function () { drawSandbagWall(g, 188, 162, 4); } });
+      draws.push({ y: 98, fn: function () { drawSupplyCrates(g, 236, 96, seed + 71); } });
+      draws.push({ y: 30, fn: function () { drawBanner(g, 150, 30, '#8a4b2e'); } });
+      draws.push({ y: 30, fn: function () { drawBanner(g, 208, 30, '#3c4a52'); } });
+    }
     solids.forEach(function (s) {
       draws.push({ y: s.y + 16, fn: function () { drawRuinProp(g, s.x, s.y, seed + 20, s.ch); } });
     });
     exits.forEach(function (e) {
-      draws.push({ y: e.y + 8, fn: function () { drawGateMarker(g, e.x, e.y, seed + 30); } });
+      draws.push({ y: e.y + 8, fn: function () {
+        if (e.ch === 'H') drawTownHatch(g, e.x, e.y, seed + 31, lights);
+        else drawGateMarker(g, e.x, e.y, seed + 30);
+      } });
     });
     npcs.forEach(function (n) {
       draws.push({ y: n.y + 8, fn: function () { drawNpc(g, n.x, n.y + 8, n.ch); } });
@@ -622,6 +728,13 @@
     if (gate) lampSpots.push({ x: gate.x + 24, y: gate.y - 14 });
     if (doors.V) lampSpots.push({ x: doors.V.x - 34, y: doors.V.y + 14 });
     if (doors.S) lampSpots.push({ x: doors.S.x + 32, y: doors.S.y + 4 });
+    if (mapId === 'camp' || mapId === 'fort') {
+      const ex = exits.length ? exits[0] : null;
+      if (ex) {
+        lampSpots.push({ x: ex.x - 28, y: ex.y - 4 });
+        lampSpots.push({ x: ex.x + 28, y: ex.y - 4 });
+      }
+    }
     lampSpots.forEach(function (p) {
       if (p.x > TILE + 4 && p.x < w - TILE - 4 && p.y > TILE + 18 && p.y < h - TILE) drawLampPost(g, p.x, p.y, lights);
     });
@@ -832,6 +945,198 @@
     fill(g, cx - 4, cy + 10, 8, 2, 'rgba(210,180,130,.25)');
   }
 
+  function drawWatchtower(g, cx, cy, seed, lights) {
+    // 风蚀瞭望台：木塔 + 顶棚 + 梯子（纯视觉，不改变碰撞）
+    const by = cy + 10;
+    g.fillStyle = 'rgba(20,14,8,.28)';
+    g.beginPath(); g.ellipse(cx + 2, by + 2, 18, 5, 0, 0, Math.PI * 2); g.fill();
+    // 四条塔腿
+    fill(g, cx - 12, by - 26, 3, 26, '#4b3a24');
+    fill(g, cx + 9, by - 26, 3, 26, '#3c2e1c');
+    fill(g, cx - 5, by - 24, 2, 24, '#443420');
+    fill(g, cx + 3, by - 24, 2, 24, '#443420');
+    // 交叉斜撑
+    g.strokeStyle = 'rgba(58,44,26,.8)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(cx - 11, by - 4); g.lineTo(cx + 11, by - 18); g.stroke();
+    g.beginPath(); g.moveTo(cx - 11, by - 18); g.lineTo(cx + 11, by - 4); g.stroke();
+    // 平台与围栏
+    fill(g, cx - 15, by - 30, 30, 4, '#5d4a30');
+    fill(g, cx - 15, by - 30, 30, 1, '#7d6644');
+    fill(g, cx - 15, by - 38, 2, 9, '#5d4a30');
+    fill(g, cx + 13, by - 38, 2, 9, '#5d4a30');
+    fill(g, cx - 15, by - 39, 30, 2, '#6d5738');
+    // 顶棚（铁皮斜面）
+    g.fillStyle = '#3d4a51';
+    g.beginPath();
+    g.moveTo(cx - 18, by - 38); g.lineTo(cx - 8, by - 47); g.lineTo(cx + 8, by - 47); g.lineTo(cx + 18, by - 38);
+    g.closePath(); g.fill();
+    for (let x = cx - 16; x < cx + 16; x += 4) fill(g, x, by - 46, 1, 8, 'rgba(120,140,150,.35)');
+    fill(g, cx - 18, by - 39, 36, 2, '#242c30');
+    // 侦察镜剪影
+    fill(g, cx - 2, by - 44, 7, 3, '#2d363a');
+    fill(g, cx + 3, by - 46, 4, 3, '#3c4a52');
+    fill(g, cx + 5, by - 45, 2, 1, '#7fb7b8');
+    // 爬梯
+    for (let i = 0; i < 7; i++) fill(g, cx - 1, by - 21 + i * 3, 4, 1, '#5d4a30');
+    if (lights) lights.push({ x: cx + 6, y: by - 44, radius: 26, color: '#7fb7b8', intensity: 0.16, flicker: 0.08 });
+  }
+
+  function drawMineVent(g, cx, cy, seed, lights) {
+    // 废矿深处 Boss 巢穴入口：支护木架 + 黑洞 + 红色警示光
+    const by = cy + 10;
+    g.fillStyle = 'rgba(14,10,6,.4)';
+    g.beginPath(); g.ellipse(cx, by + 1, 20, 6, 0, 0, Math.PI * 2); g.fill();
+    // 矿洞开口
+    g.fillStyle = '#0c0e10';
+    g.beginPath();
+    g.moveTo(cx - 14, by); g.lineTo(cx - 11, by - 16); g.lineTo(cx + 11, by - 16); g.lineTo(cx + 14, by);
+    g.closePath(); g.fill();
+    // 洞内深处红光
+    fill(g, cx - 6, by - 12, 12, 8, 'rgba(178,58,34,.5)');
+    fill(g, cx - 3, by - 10, 6, 5, 'rgba(232,90,58,.65)');
+    // 支护木架
+    fill(g, cx - 16, by - 18, 4, 19, '#4b3a24');
+    fill(g, cx + 12, by - 18, 4, 19, '#3c2e1c');
+    fill(g, cx - 18, by - 21, 36, 4, '#5d4a30');
+    fill(g, cx - 18, by - 21, 36, 1, '#7d6644');
+    // 散落矿车与矿石
+    fill(g, cx + 17, by - 6, 10, 7, '#3c4a52');
+    fill(g, cx + 18, by - 8, 8, 3, '#5a6b74');
+    fill(g, cx + 19, by - 10, 3, 2, '#8a6b3a');
+    fill(g, cx + 24, by - 10, 3, 2, '#7fb7b8');
+    fill(g, cx - 24, by - 3, 4, 3, '#6b5a3a');
+    if (lights) lights.push({ x: cx, y: by - 10, radius: 34, color: '#e85a3a', intensity: 0.3, flicker: 0.18 });
+  }
+
+  function drawBunkerCore(g, cx, cy, seed, lights) {
+    // 掩体核心触发点：金属基座 + 红色能量核心 + 警示地垫
+    fill(g, cx - 13, cy - 11, 26, 26, '#1d2629');
+    fill(g, cx - 12, cy - 10, 24, 24, '#283338');
+    for (let i = 0; i < 6; i++) {
+      fill(g, cx - 12 + (i & 1) * 0 + i * 4, cy - 10, 2, 24, 'rgba(201,141,75,.28)');
+    }
+    fill(g, cx - 11, cy - 9, 22, 3, '#4a5a61');
+    fill(g, cx - 11, cy + 10, 22, 3, '#152023');
+    // 中央核心舱
+    fill(g, cx - 7, cy - 7, 14, 15, '#27353a');
+    fill(g, cx - 6, cy - 6, 12, 5, '#3d5259');
+    fill(g, cx - 5, cy - 1, 10, 7, '#3a1c14');
+    fill(g, cx - 4, cy, 8, 5, '#c2492c');
+    fill(g, cx - 3, cy + 1, 6, 3, '#f08a5a');
+    fill(g, cx - 1, cy + 2, 2, 1, '#ffe0c0');
+    // 两侧管线
+    fill(g, cx - 14, cy - 3, 5, 2, '#5c4632');
+    fill(g, cx + 9, cy + 3, 5, 2, '#5c4632');
+    fill(g, cx - 15, cy + 5, 4, 4, '#7fb7b8');
+    if (lights) lights.push({ x: cx, y: cy, radius: 38, color: '#f08a5a', intensity: 0.34, flicker: 0.16 });
+  }
+
+  function drawTent(g, cx, by, lights) {
+    // 商队帐篷
+    g.fillStyle = 'rgba(18,12,6,.3)';
+    g.beginPath(); g.ellipse(cx + 3, by + 2, 20, 5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8a6b4b';
+    g.beginPath();
+    g.moveTo(cx - 18, by); g.lineTo(cx, by - 22); g.lineTo(cx + 18, by);
+    g.closePath(); g.fill();
+    g.fillStyle = '#a3835e';
+    g.beginPath();
+    g.moveTo(cx - 18, by); g.lineTo(cx, by - 22); g.lineTo(cx - 2, by);
+    g.closePath(); g.fill();
+    fill(g, cx - 1, by - 23, 3, 3, '#4b3a24');
+    // 门帘与阴影
+    fill(g, cx - 4, by - 10, 8, 10, '#5b432c');
+    fill(g, cx - 3, by - 9, 6, 9, '#3c2c1a');
+    // 捆绳
+    g.strokeStyle = 'rgba(60,44,26,.7)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(cx - 14, by - 8); g.lineTo(cx - 2, by - 18); g.stroke();
+    g.beginPath(); g.moveTo(cx + 14, by - 8); g.lineTo(cx + 2, by - 18); g.stroke();
+    if (lights) lights.push({ x: cx, y: by - 6, radius: 22, color: '#ffb45c', intensity: 0.12 });
+  }
+
+  function drawCampfire(g, cx, cy, time, lights) {
+    // 营地篝火（石圈 + 木柴 + 火苗基座；粒子由粒子层补充）
+    g.fillStyle = 'rgba(20,12,6,.3)';
+    g.beginPath(); g.ellipse(cx, cy + 2, 11, 4, 0, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      fill(g, Math.round(cx + Math.cos(a) * 9) - 2, Math.round(cy + Math.sin(a) * 3.4) - 2, 4, 3, i & 1 ? '#7d7466' : '#8d8478');
+    }
+    fill(g, cx - 6, cy - 2, 12, 3, '#4b3a24');
+    fill(g, cx - 4, cy - 4, 9, 2, '#5d4a30');
+    // 静态火苗基座（动画由粒子层闪烁叠加）
+    fill(g, cx - 3, cy - 8, 6, 5, '#d97a2e');
+    fill(g, cx - 2, cy - 10, 4, 4, '#ffb055');
+    fill(g, cx - 1, cy - 11, 2, 3, '#ffe2a8');
+    if (lights) lights.push({ x: cx, y: cy - 4, radius: 40, color: '#ff9c4a', intensity: 0.38, flicker: 0.22 });
+  }
+
+  function drawFortBunker(g, cx, by, lights) {
+    // 边境堡垒哨塔：沙袋 + 混凝土哨位 + 天线 + 旗帜
+    g.fillStyle = 'rgba(16,11,6,.32)';
+    g.beginPath(); g.ellipse(cx + 3, by + 2, 24, 6, 0, 0, Math.PI * 2); g.fill();
+    // 混凝土主体
+    fill(g, cx - 20, by - 18, 40, 18, '#6d7a6b');
+    fill(g, cx - 20, by - 18, 40, 3, '#8d9a8b');
+    fill(g, cx - 20, by - 3, 40, 3, '#4a5447');
+    for (let x = cx - 18; x < cx + 18; x += 8) fill(g, x, by - 14, 1, 10, 'rgba(30,36,28,.4)');
+    // 射击孔
+    fill(g, cx - 10, by - 12, 7, 5, '#1b1f20');
+    fill(g, cx + 3, by - 12, 7, 5, '#1b1f20');
+    // 沙袋护墙
+    for (let i = 0; i < 5; i++) {
+      const sx = cx - 24 + i * 10;
+      fill(g, sx, by - 5, 9, 5, i & 1 ? '#9a8a62' : '#8a7a52');
+      fill(g, sx, by - 5, 9, 1, '#b3a274');
+    }
+    // 天线 + 旗帜
+    fill(g, cx + 16, by - 34, 2, 17, '#3c4a52');
+    fill(g, cx + 18, by - 33, 10, 6, '#8a4b2e');
+    fill(g, cx + 18, by - 33, 10, 2, '#b5633c');
+    fill(g, cx + 14, by - 36, 6, 3, '#3c4a52');
+    // 警示灯
+    fill(g, cx - 2, by - 22, 5, 4, '#e85a3a');
+    fill(g, cx - 1, by - 21, 3, 2, '#ffb09a');
+    if (lights) lights.push({ x: cx, y: by - 20, radius: 30, color: '#e85a3a', intensity: 0.22, flicker: 0.12 });
+  }
+
+  function drawSupplyCrates(g, cx, by, seed) {
+    // 木箱 / 油桶小堆（营地与堡垒共用）
+    fill(g, cx - 10, by - 8, 10, 9, '#8a653c');
+    fill(g, cx - 10, by - 8, 10, 2, '#ab8251');
+    fill(g, cx - 6, by - 6, 1, 7, 'rgba(50,32,14,.45)');
+    fill(g, cx + 1, by - 6, 8, 7, '#7a5a34');
+    fill(g, cx + 1, by - 6, 8, 1, '#96744a');
+    fill(g, cx + 10, by - 7, 6, 8, '#8a4b2e');
+    fill(g, cx + 10, by - 7, 6, 2, '#b5633c');
+    fill(g, cx + 10, by - 4, 6, 1, '#5c301c');
+  }
+
+  function drawBanner(g, x, by, color) {
+    // 营地 / 堡垒旗杆
+    fill(g, x + 2, by + 1, 6, 2, 'rgba(20,14,8,.3)');
+    fill(g, x, by - 26, 2, 26, '#4b3a24');
+    fill(g, x, by - 26, 1, 26, '#75603e');
+    fill(g, x - 9, by - 25, 11, 9, color);
+    fill(g, x - 9, by - 25, 11, 2, 'rgba(255,236,190,.35)');
+    fill(g, x - 9, by - 18, 11, 2, 'rgba(0,0,0,.22)');
+    fill(g, x - 4, by - 22, 3, 3, '#e8dcc4');
+    fill(g, x + 2, by - 27, 3, 3, '#8a4b2e');
+  }
+
+  function drawSandbagWall(g, x, by, count) {
+    // 沙袋防线
+    for (let i = 0; i < count; i++) {
+      const sx = x + i * 10;
+      const yy = by - 6 + (i & 1 ? 1 : 0);
+      fill(g, sx + 1, yy + 5, 9, 2, 'rgba(16,12,6,.3)');
+      fill(g, sx, yy, 9, 5, i & 1 ? '#94845c' : '#85754f');
+      fill(g, sx, yy, 9, 1, '#b3a274');
+      fill(g, sx + 4, yy, 1, 5, 'rgba(60,44,24,.45)');
+      if (i & 1) fill(g, sx, yy - 3, 9, 3, '#8a7a52');
+    }
+  }
+
   function buildWild(mapId, map, theme) {
     const rows = map.rows, mh = rows.length, mw = rows[0].length;
     const w = mw * TILE, h = mh * TILE;
@@ -851,6 +1156,20 @@
 
     // 3) 灌木 / 枯草
     drawWildScrub(g, map, seed);
+
+    // 3.5) 废矿坑道：横向矿车轨道、枕木、矿车与支护木架
+    if (mapId === 'mine') {
+      const railY = 74;
+      for (let x = 20; x < w - 20; x += 9) fill(g, x, railY - 4, 6, 2, '#4b3a24');
+      fill(g, 18, railY - 5, w - 36, 1, '#7d7466');
+      fill(g, 18, railY - 1, w - 36, 1, '#6a6155');
+      fill(g, 18, railY - 6, w - 36, 1, 'rgba(30,22,14,.35)');
+      fill(g, 40, railY - 24, 3, 28, '#4b3a24');
+      fill(g, 252, railY - 24, 3, 28, '#4b3a24');
+      fill(g, 36, railY - 26, 12, 3, '#5d4a30');
+      fill(g, 248, railY - 26, 12, 3, '#5d4a30');
+      drawMineCart(g, 128, railY);
+    }
 
     // 4) 残垣断壁
     drawWildRuins(g, map, seed);
@@ -888,13 +1207,74 @@
       drawWildWreck(g, ax, ay, seed + 80);
     });
 
-    // 6) 出口 / 路牌
+    // 6) 出口 / 路牌 / 特殊地标（瞭望台、废矿蜂洞、营地、堡垒、废墟）
+    const draws = [];
     for (let my = 0; my < mh; my++) {
       for (let mx = 0; mx < mw; mx++) {
         const ch = rows[my][mx];
-        if (ch === 'G' || ch === 'X') drawWildExit(g, mx * TILE + 8, my * TILE + 8, seed + 90);
+        const cx = mx * TILE + 8, cy = my * TILE + 8;
+        if (ch === 'G' || ch === 'X') {
+          // 按实际 transition 目标区分路牌样式（地牢入口 / 城镇 / 荒野路牌）
+          const tr = (map.transitions || []).find(function (t) { return t.x === mx && t.y === my; });
+          if (tr) {
+            const target = global.MAPS && global.MAPS.get ? global.MAPS.get(tr.to) : null;
+            const targetTheme = target ? target.theme : 'wild';
+            if (targetTheme === 'dungeon') {
+              draws.push({ y: cy + 8, fn: function () { drawWildBunkerEntrance(g, cx, cy, seed + 96, lights); } });
+            } else if (targetTheme === 'town') {
+              draws.push({ y: cy + 8, fn: function () { drawWildExit(g, cx, cy, seed + 90); } });
+            } else {
+              draws.push({ y: cy + 8, fn: function () { drawTrailSign(g, cx, cy, 'wild'); } });
+            }
+          } else {
+            draws.push({ y: cy - 20, fn: function () {
+              fill(g, cx - 7, cy + 4, 14, 2, 'rgba(210,180,130,.25)');
+            } });
+          }
+        } else if (ch === 'Z' && mapId === 'mine') {
+          // 底部行的蜂洞向下对齐到瓦片底边
+          const anchorY = Math.min(my * TILE + TILE, h) - 10;
+          draws.push({ y: anchorY + 10, fn: function () { drawMineVent(g, cx, anchorY, seed + 91, lights); } });
+        } else if (ch === 'L') {
+          // 嘹望兵：先画嘹望台地标，再画 NPC 本体
+          draws.push({ y: cy + 10, fn: function () { drawWatchtower(g, cx + 26, cy + 12, seed + 93, lights); } });
+          draws.push({ y: cy + 8, fn: function () { drawNpc(g, cx, cy + 8, ch); } });
+        } else if (NPC_PAL[ch]) {
+          draws.push({ y: cy + 8, fn: function () { drawNpc(g, cx, cy + 8, ch); } });
+        }
       }
     }
+    if (mapId === 'watch') {
+      // 风蚀嘹望台：地图中央偏右建主塔
+      draws.push({ y: 160, fn: function () { drawWatchtower(g, (mw * TILE) / 2 + 40, 150, seed + 94, lights); } });
+    }
+    // 实际 transition 位置（没有 G/X 字符的出口）补齐入口 / 路牌提示；相邻同目标只画一个主标记
+    if (map.transitions) {
+      map.transitions.forEach(function (tr) {
+        if (rows[tr.y] && (rows[tr.y][tr.x] === 'G' || rows[tr.y][tr.x] === 'X')) return;
+        const tx = tr.x * TILE + 8, ty = tr.y * TILE + 8;
+        const target = global.MAPS && global.MAPS.get ? global.MAPS.get(tr.to) : null;
+        const tt = target ? target.theme : 'wild';
+        const dup = map.transitions.some(function (o) {
+          if (o === tr || o.to !== tr.to) return false;
+          if (Math.abs(o.x - tr.x) <= 2 && Math.abs(o.y - tr.y) <= 2) {
+            return (o.x < tr.x) || (o.x === tr.x && o.y < tr.y);
+          }
+          return false;
+        });
+        if (dup) {
+          draws.push({ y: ty - 20, fn: function () { fill(g, tx - 7, ty + 4, 14, 2, 'rgba(210,180,130,.25)'); } });
+          return;
+        }
+        draws.push({ y: ty + 8, fn: function () {
+          if (tt === 'dungeon') drawWildBunkerEntrance(g, tx, ty, seed + 96, lights);
+          else if (tt === 'town') drawTrailSign(g, tx, ty, 'town');
+          else drawTrailSign(g, tx, ty, 'wild');
+        } });
+      });
+    }
+    draws.sort(function (a, b) { return a.y - b.y; });
+    draws.forEach(function (d) { d.fn(); });
 
     // 7) 荒漠边界的石壁（若地图带 #）
     for (let my = 0; my < mh; my++) {
@@ -911,11 +1291,176 @@
     return { canvas: c, cols: mw, rows: mh, theme: theme, lights: lights };
   }
 
-  /* ---------- 远景 / 地图外背景（小地图露边时使用） ---------- */
+  /* ---------- 地牢（工厂 / 地下掩体） ---------- */
+
+  function buildDungeon(mapId, map, theme) {
+    const rows = map.rows, mh = rows.length, mw = rows[0].length;
+    const w = mw * TILE, h = mh * TILE;
+    const c = makeCanvas(w, h);
+    const g = c.getContext('2d');
+    let seed = 331;
+    for (let i = 0; i < mapId.length; i++) seed = (seed * 41 + mapId.charCodeAt(i)) >>> 0;
+    const lights = [];
+    const isFactory = mapId === 'factory';
+    function solid(x, y) {
+      if (x < 0 || y < 0 || y >= mh || x >= mw) return true;
+      return rows[y][x] === 'W' || rows[y][x] === '#';
+    }
+
+    // 1) 金属地板基底（大尺度明暗 + 网格 + 磨损）
+    fillTerrain(g, w, h, isFactory
+      ? ['#232b30', '#283136', '#2d383d', '#333f45']
+      : ['#20262a', '#252c30', '#2a3135', '#30383c'], seed, 52, false);
+    for (let y = 0; y < h; y += 16) fill(g, 0, y, w, 1, 'rgba(10,14,16,.5)');
+    for (let x = 0; x < w; x += 16) fill(g, x, 0, 1, h, 'rgba(10,14,16,.42)');
+    // 铆钉与磨损
+    for (let y = 0; y < h; y += 16) {
+      for (let x = 0; x < w; x += 16) {
+        if (hash2(x, y, seed) > 0.82) {
+          fill(g, x + 2, y + 2, 1, 1, 'rgba(140,150,155,.35)');
+          fill(g, x + 13, y + 13, 1, 1, 'rgba(140,150,155,.3)');
+        }
+        if (hash2(x, y, seed + 3) > 0.94) {
+          fill(g, x + 4, y + 8, 7, 2, 'rgba(20,16,12,.4)');
+          if (hash2(x, y, seed + 4) > 0.6) fill(g, x + 6, y + 4, 2, 3, 'rgba(138,75,46,.4)');
+        }
+      }
+    }
+
+    // 2) 墙体（顶面亮 / 侧面暗 / 底部投影，按相邻关系绘制）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        if (ch !== 'W' && ch !== '#') continue;
+        const x = mx * TILE, y = my * TILE;
+        const openBelow = my + 1 < mh && !solid(mx, my + 1);
+        const openAbove = my > 0 && !solid(mx, my - 1);
+        const openRight = mx + 1 < mw && !solid(mx + 1, my);
+        const openLeft = mx > 0 && !solid(mx - 1, my);
+        // 顶面色
+        fill(g, x, y, TILE, TILE, isFactory ? '#313d43' : '#272f33');
+        // 面向通道的墙面（更暗 + 横缝）
+        if (openBelow) {
+          fill(g, x, y + 4, TILE, TILE - 4, isFactory ? '#1d2428' : '#171d20');
+          for (let r = 0; r < 3; r++) fill(g, x, y + 6 + r * 4, TILE, 1, 'rgba(0,0,0,.4)');
+          fill(g, x, y + 3, TILE, 1, 'rgba(160,175,180,.16)');
+        }
+        if (openAbove) {
+          fill(g, x, y, TILE, 6, isFactory ? '#3b484f' : '#303a3f');
+          fill(g, x, y + 6, TILE, 1, 'rgba(0,0,0,.42)');
+        }
+        if (openRight) fill(g, x + TILE - 3, y, 3, TILE, 'rgba(0,0,0,.32)');
+        if (openLeft) fill(g, x, y, 2, TILE, 'rgba(170,185,190,.10)');
+        // 面向通道时的底部投影
+        if (openBelow && my + 1 < mh) fill(g, x, y + TILE, TILE, 3, 'rgba(0,0,0,.26)');
+      }
+    }
+
+    // 3) 机器 / 货架 / 管线道具（B 机器、普通地板上的机柜）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        const x = mx * TILE, y = my * TILE;
+        if (ch === 'B') {
+          // Boss 触发：重型双炮台机器
+          fill(g, x, y + 8, TILE, TILE, 'rgba(0,0,0,.35)');
+          fill(g, x + 1, y - 6, 14, 18, '#3c3226');
+          fill(g, x + 2, y - 5, 12, 4, '#5a4c38');
+          fill(g, x + 2, y - 1, 5, 9, '#8a4b2e');
+          fill(g, x + 9, y - 1, 5, 9, '#6b3a22');
+          fill(g, x + 3, y - 4, 2, 2, '#e89a4a');
+          fill(g, x + 11, y - 4, 2, 2, '#e89a4a');
+          fill(g, x + 4, y + 8, 8, 4, '#2d2620');
+          lights.push({ x: x + 8, y: y + 2, radius: 30, color: '#e8703a', intensity: 0.24, flicker: 0.14 });
+        } else if (ch === '.' && hash2(mx, my, seed + 9) > 0.93 && !solid(mx, my - 1)) {
+          // 普通通道上的机柜 / 油桶 / 板条箱
+          const v = hash2(mx, my, seed + 10);
+          if (v > 0.72) {
+            fill(g, x + 2, y + 10, 12, 5, 'rgba(0,0,0,.3)');
+            fill(g, x + 2, y + 1, 12, 10, isFactory ? '#3a4a52' : '#333f45');
+            fill(g, x + 3, y + 2, 10, 2, 'rgba(170,185,190,.25)');
+            fill(g, x + 4, y + 5, 8, 4, '#1d2428');
+            if (v > 0.9) { fill(g, x + 5, y + 6, 2, 2, '#7fb7b8'); fill(g, x + 9, y + 6, 2, 2, '#e89a4a'); }
+          } else if (v > 0.5) {
+            fill(g, x + 3, y + 8, 5, 7, '#8a4b2e');
+            fill(g, x + 3, y + 8, 5, 2, '#b5633c');
+            fill(g, x + 3, y + 12, 5, 1, '#5c301c');
+            fill(g, x + 9, y + 9, 4, 6, '#5e6b57');
+            fill(g, x + 9, y + 9, 4, 1, '#7d8f77');
+          } else {
+            fill(g, x + 2, y + 9, 9, 6, '#6d5a34');
+            fill(g, x + 2, y + 9, 9, 1, '#8d7748');
+            fill(g, x + 6, y + 11, 1, 4, 'rgba(40,26,12,.5)');
+          }
+        }
+      }
+    }
+
+    // 4) 出口 / 触发点
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        const cx = mx * TILE + 8, cy = my * TILE + 8;
+        if (ch === 'X') {
+          // 楼梯间出口：亮青色光池 + 台阶
+          fill(g, cx - 8, cy - 6, 16, 14, '#10171a');
+          fill(g, cx - 7, cy - 5, 14, 3, '#2d4a52');
+          fill(g, cx - 7, cy - 2, 14, 3, '#3a6470');
+          fill(g, cx - 7, cy + 1, 14, 3, '#4a7d8a');
+          fill(g, cx - 7, cy + 4, 14, 3, '#5a97a4');
+          lights.push({ x: cx, y: cy, radius: 34, color: '#7fd8e0', intensity: 0.3, flicker: 0.05 });
+        } else if (ch === 'Z' && mapId === 'bunker') {
+          drawBunkerCore(g, cx, cy, seed + 92, lights);
+        }
+      }
+    }
+
+    // 5) 工厂顶灯（均匀 2 列，掩体应急灯沿墙）
+    if (isFactory) {
+      for (let lx = 3; lx < mw - 2; lx += 5) {
+        for (let ly = 2; ly < mh - 1; ly += 4) {
+          if (solid(lx, ly) || solid(lx, ly - 1)) continue;
+          const cx = lx * TILE + 8, cy = ly * TILE + 2;
+          fill(g, cx - 4, cy - 4, 8, 3, '#2d363a');
+          fill(g, cx - 3, cy - 2, 6, 2, '#ffe2a8');
+          lights.push({ x: cx, y: cy + 6, radius: 46, color: '#ffd489', intensity: 0.20, flicker: 0.03 });
+        }
+      }
+    } else {
+      for (let ly = 2; ly < mh - 1; ly += 4) {
+        for (let lx = 2; lx < mw - 1; lx += 6) {
+          if (solid(lx, ly)) continue;
+          const cx = lx * TILE + 8, cy = ly * TILE;
+          fill(g, cx - 3, cy + 1, 6, 3, '#2d363a');
+          fill(g, cx - 2, cy + 2, 4, 2, '#c9e8d8');
+          lights.push({ x: cx, y: cy + 8, radius: 40, color: '#9fe8c0', intensity: 0.15, flicker: 0.1 });
+        }
+      }
+    }
+
+    return { canvas: c, cols: mw, rows: mh, theme: theme, lights: lights };
+  }
 
   function buildBackdrop(theme) {
     const c = makeCanvas(VIEW_W, VIEW_H);
     const g = c.getContext('2d');
+    if (theme === 'dungeon') {
+      // 地牢：纯暗色 + 岩石噪声，作为视口外延伸
+      const img = g.createImageData(VIEW_W, VIEW_H);
+      const data = img.data;
+      const pal = ['#11161a', '#161d22', '#1b2329'].map(hexToRgb);
+      for (let y = 0; y < VIEW_H; y++) {
+        for (let x = 0; x < VIEW_W; x++) {
+          const n = vnoise(x, y, 26, 27) * 0.7 + vnoise(x, y, 9, 29) * 0.3;
+          const idx = n > 0.60 + (bayer(x, y) - 0.5) * 0.12 ? 2 : (n < 0.40 ? 0 : 1);
+          const col = pal[idx];
+          const o = (y * VIEW_W + x) * 4;
+          data[o] = col[0]; data[o + 1] = col[1]; data[o + 2] = col[2]; data[o + 3] = 255;
+        }
+      }
+      g.putImageData(img, 0, 0);
+      return c;
+    }
     if (theme === 'town') {
       const img = g.createImageData(VIEW_W, VIEW_H);
       const data = img.data;
@@ -963,7 +1508,7 @@
     const ox = -camX * TILE, oy = -camY * TILE;
     const covers = (ox <= 0 && oy <= 0 && ox + mapW >= VIEW_W && oy + mapH >= VIEW_H);
     if (covers) return;
-    const key = (theme === 'wild') ? 'wild' : 'town';
+    const key = (theme === 'wild') ? 'wild' : (theme === 'dungeon' ? 'dungeon' : 'town');
     if (!backdropCache[key]) backdropCache[key] = buildBackdrop(key);
     ctx.drawImage(backdropCache[key], 0, 0);
     // 地图边沿投影，形成“地台”边缘
@@ -977,13 +1522,15 @@
   /* ---------- 对外接口 ---------- */
 
   function getGround(mapId, map, theme) {
-    // 第一轮只覆盖 town / wild 主题；其余主题回退旧瓦片渲染
-    if (theme !== 'town' && theme !== 'wild') return null;
-    const key = theme + '|' + mapId;
-    if (!groundCache[key]) {
-      groundCache[key] = theme === 'town' ? buildTown(mapId, map, theme) : buildWild(mapId, map, theme);
+    if (theme === 'town' || theme === 'wild' || theme === 'dungeon') {
+      const key = theme + '|' + mapId;
+      if (!groundCache[key]) {
+        groundCache[key] = theme === 'town' ? buildTown(mapId, map, theme)
+          : (theme === 'wild' ? buildWild(mapId, map, theme) : buildDungeon(mapId, map, theme));
+      }
+      return groundCache[key];
     }
-    return groundCache[key];
+    return null;
   }
 
   function getLights(mapId, map, theme) {

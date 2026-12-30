@@ -99,6 +99,19 @@
       for (let i = 0; i < nSmoke; i++) {
         smoke.push({ offset: i / Math.max(1, nSmoke), drift: (hash2(i, 31, seed) - 0.5) * 8 });
       }
+    } else if (theme === 'dungeon') {
+      // 地牢悬浮尘埃：数量克制、低透明度，不遮挡角色
+      const nMote = q === 'low' ? 0 : (q === 'high' ? 14 : 8);
+      for (let i = 0; i < nMote; i++) {
+        motes.push({
+          x: hash2(i, 41, seed) * VIEW_W,
+          y: hash2(i, 42, seed) * VIEW_H,
+          speed: 2 + hash2(i, 43, seed) * 5,
+          alpha: 0.10 + hash2(i, 44, seed) * 0.10,
+          size: 1,
+          phase: hash2(i, 45, seed) * 6.283
+        });
+      }
     }
   }
 
@@ -192,13 +205,18 @@
         m.x -= m.speed * dt;
         m.y += Math.sin((m.phase || 0) + m.x * 0.03) * 3 * dt;
         if (m.x < -6) { m.x = VIEW_W + hash2(i, 77, 95) * 20; }
-      } else {
+      } else if (curTheme === 'town') {
         m.x += Math.cos(m.phase + m.y * 0.04) * m.speed * dt;
         m.y += Math.sin(m.phase + m.x * 0.05) * m.speed * 0.5 * dt;
         if (m.x < -2) m.x = VIEW_W + 2;
         if (m.x > VIEW_W + 2) m.x = -2;
         if (m.y < -2) m.y = VIEW_H + 2;
         if (m.y > VIEW_H + 2) m.y = -2;
+      } else {
+        // dungeon：缓慢上浮飘尘
+        m.x += Math.sin(m.phase + m.y * 0.03) * m.speed * 0.6 * dt;
+        m.y -= m.speed * 0.5 * dt;
+        if (m.y < -2) { m.y = VIEW_H + 2; m.x = (m.x * 1.37 + 53) % VIEW_W; }
       }
     }
     // 通用爆发粒子
@@ -225,6 +243,14 @@
         const m = motes[i];
         ctx.fillStyle = 'rgba(226,196,146,' + m.alpha.toFixed(3) + ')';
         ctx.fillRect(Math.round(m.x), Math.round(m.y + Math.sin(time * 0.7 + m.phase) * 3), m.size, m.size);
+      }
+    } else if (theme === 'dungeon') {
+      // 地牢飘尘（冷色微光）
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        const al = m.alpha * (0.65 + 0.35 * Math.sin(time * 0.8 + m.phase));
+        ctx.fillStyle = 'rgba(188,224,214,' + al.toFixed(3) + ')';
+        ctx.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
       }
     } else if (theme === 'town') {
       // 浮尘

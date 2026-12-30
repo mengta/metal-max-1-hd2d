@@ -83,8 +83,14 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       var t1 = performance.now();
       ENV.getGround('overworld', MAPS.get('overworld'), 'wild');
       var t2 = performance.now();
+      ENV.getGround('factory', MAPS.get('factory'), 'dungeon');
+      var t2b = performance.now();
+      ENV.getGround('bunker', MAPS.get('bunker'), 'dungeon');
+      var t2c = performance.now();
       res.groundCacheTownMs = +(t1 - t0).toFixed(2);
       res.groundCacheWildMs = +(t2 - t1).toFixed(2);
+      res.groundCacheFactoryMs = +(t2b - t2).toFixed(2);
+      res.groundCacheBunkerMs = +(t2c - t2b).toFixed(2);
 
       // 2) 单帧渲染耗时（300 次平均）
       function bench(mapId, x, y, frames) {
@@ -98,6 +104,8 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       }
       res.townFrameMsMedium = bench('town', 10, 8, 300);
       res.wildFrameMsMedium = bench('overworld', 13, 11, 300);
+      res.factoryFrameMsMedium = bench('factory', 9, 8, 300);
+      res.bunkerFrameMsMedium = bench('bunker', 8, 8, 300);
       SAVE.saveSettings({ quality: 'low' });
       res.townFrameMsLow = bench('town', 10, 8, 300);
       res.wildFrameMsLow = bench('overworld', 13, 11, 300);
