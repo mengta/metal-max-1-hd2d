@@ -184,10 +184,10 @@
     en_wolf: {
       pal: { B: '#7d7466', D: '#4a453c', L: '#e8dcc4', E: '#e89a4a' },
       rows: [
-        "B..........B",
-        "BB........BB",
+        "B..........B.",
+        "BB........BB.",
         "BBB.BBBBB.BBB",
-        "BBEBBBBBBEBB",
+        "BBEBBBBBBEBB.",
         ".BBBBBBBBBBB.",
         "..BDDDDDDDB..",
         "...B.B.B.B...",
@@ -210,36 +210,36 @@
     en_ant: {
       pal: { B: '#3c4a52', D: '#222b30', L: '#b3a88d', E: '#e89a4a' },
       rows: [
-        "....BB....",
-        "...B..B...",
-        "..BEBBEB..",
-        ".BBBBBBBB.",
-        "..BDDDB...",
-        ".B.B..B.B.",
-        ".D.D..D.D.",
-        "..D....D.."
+        "....BB...L.",
+        "...B..B..L.",
+        "..BEBBEBB..",
+        ".BBBDBBBB..",
+        ".BBBDBBB...",
+        "..BDDDB....",
+        ".B.B..B.B..",
+        ".D.D..D.D.."
       ]
     },
     en_drone: {
       pal: { B: '#7fb7b8', D: '#3c4a52', L: '#e8dcc4', E: '#e89a4a', M: '#b3a88d' },
       rows: [
-        "M..........M",
-        ".M.BBBBBB.M.",
-        "..BBBBBBBB..",
-        "..BEBBBBEB..",
-        "..BBBBBBBB..",
-        "...BDDDB....",
-        "....M.M.....",
-        "....D.D....."
+        ".MMMMMMMMMM.",
+        ".....MM.....",
+        ".MBBBBBBBBM.",
+        ".MBEBBEBBM..",
+        ".MBBDDDBBM..",
+        "..BBBBBBB...",
+        "..M..MM..M..",
+        "..D..DD..D.."
       ]
     },
     en_beetle: {
       pal: { B: '#6b5a3a', D: '#3d3423', L: '#c98d4b', E: '#e89a4a' },
       rows: [
         "....BBBB....",
-        "..BBBBBBBB..",
-        ".BBEBBBBEBB.",
-        "BBBBBBBBBBBB",
+        "..BBBDBBBB..",
+        ".BBEBDBBEBB.",
+        "BBBBDBBBBBBB",
         "BBDBBBBBBDBB",
         ".BDDBDDDB...",
         "..B..B..B...",
@@ -247,12 +247,13 @@
       ]
     },
     en_robot: {
-      pal: { B: '#8a4b2e', D: '#4a2a1b', L: '#b3a88d', E: '#7fb7b8', M: '#3c4a52' },
+      pal: { B: '#8a4b2e', D: '#4a2a1b', L: '#b3a88d', E: '#7fb7b8', M: '#3c4a52', n: '#23292b' },
       rows: [
+        ".........n..",
         "..MMMMMMMM..",
-        ".MBBBBBBBBM.",
+        ".MBdBBBBBBM.",
         ".MBEBBBBEBM.",
-        ".MBBBBBBBBM.",
+        ".MBdBBdBBBM.",
         "..MBDDDBM...",
         ".M.BBBBB.M..",
         "M..B...B..M.",
@@ -260,12 +261,12 @@
       ]
     },
     en_cutter: {
-      pal: { B: '#6b5a3a', D: '#3d3423', L: '#c98d4b', E: '#7fb7b8', M: '#b3a88d' },
+      pal: { B: '#6b5a3a', D: '#3d3423', L: '#c98d4b', E: '#7fb7b8', M: '#b3a88d', S: '#9aa3a8' },
       rows: [
         "....MMMM....",
-        "..MBBBBBBM..",
-        ".MBEBBBBEBM.",
-        ".MBBBBBBBBM.",
+        "..MBBBBBBMS.",
+        ".MBEBBBBEBMS",
+        ".MBBBBBBBMSM",
         "M.BBDDDBB.M.",
         "M..BBBBB..M.",
         "M..B...B..M.",
@@ -273,19 +274,24 @@
       ]
     },
     en_boss: {
-      pal: { B: '#5e6b57', D: '#2d3435', L: '#c98d4b', E: '#e89a4a', M: '#3c4a52', R: '#8a4b2e' },
+      pal: { A: '#8b9c89', B: '#64756a', C: '#45544a', D: '#262d28', G: '#3c4a52', g: '#5a6b74', e: '#ffd98c', E: '#e89a4a', M: '#2d3436', R: '#8a4b2e', T: '#1d231d', W: '#c98d4b', w: '#4a5448' },
       rows: [
-        "......MMMMMM......",
-        "....MMBBBBBBMM....",
-        "...MBBBBBBBBBBM...",
-        "..MBEBBBBBBEBBM...",
-        "..MBBBBBBBBBBBM...",
-        ".RMBBDDDDDDBBMR...",
-        ".R.MBBBBBBBBM.R...",
-        "...MBBBMMBBBBM....",
-        "...MBB.MM.BBBM....",
-        "...MM...M...MM....",
-        "..D.D.......D.D..."
+        "..MM....................",
+        "..MM..........GGGGGGG...",
+        ".DABBBBBBBDGGGGGGGGGGG..",
+        ".DABBBBBBBBDDBBBBBBBBBBD",
+        ".DABBBBBBBBBBBBBBBeED...",
+        ".DABBBBBBBBBBBBBBBeED...",
+        ".DABBBBBBBBBBBBBBBBBBD..",
+        ".DBwBBBBBBBBBBBBwBBBBBD.",
+        ".DBBBBBBRRBBBBBBBBBBBD..",
+        ".DBBBBBBRRBBBBBBBBBBBD..",
+        ".DWDWDWDWDWDWDWDWDWDWD..",
+        "...TTTT........TTTT.....",
+        "...TTTT........TTTT.....",
+        "...TWWT........TWWT.....",
+        "..TTTTT.......TTTTT.....",
+        "..DDDDD.......DDDDD....."
       ]
     }
   };

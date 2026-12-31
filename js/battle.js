@@ -29,7 +29,8 @@
     effects: [],            // 炮击 / 命中 / 治疗特效（有明确起止时间）
     numbers: [],            // 伤害 / 治疗飘字
     endFx: null,            // 战斗结束演出 { t, dur, outcome }
-    fxSeq: 0
+    fxSeq: 0,
+    recoil: 0               // 战车主炮 / SE 开火后座（纯视觉，1px 回缩）
   };
 
   const MENU = ["攻击", "技能", "防御", "道具", "逃跑"];
@@ -202,6 +203,7 @@
     Battle.numbers = [];
     Battle.endFx = null;
     Battle.fxSeq = 0;
+    Battle.recoil = 0;
     if (global.Particles && global.Particles.clearBurst) global.Particles.clearBurst();
     Battle.active = true;
     pushLog("遭遇 " + Battle.enemies.map(function (e) { return e.name; }).join("、") + "！");
@@ -761,6 +763,7 @@
   function update(dt) {
     if (!Battle.active) return;
     Battle.elapsed += dt;
+    if (Battle.recoil > 0) Battle.recoil -= dt;
     Battle.enemies.forEach(function (e) {
       if (e.flash > 0) e.flash -= dt;
       if (e.shake > 0) e.shake -= dt;
@@ -1056,6 +1059,15 @@
       seed: Battle.fxSeq++
     });
     if (Battle.effects.length > 12) Battle.effects.shift();
+    // 开火后座 + 炮口烟（主炮 / SE）
+    if (slot !== 'mg') {
+      Battle.recoil = 0.12;
+      if (global.Particles) {
+        global.Particles.burst(from.x + 2, from.y, 3, {
+          colors: ['#8f8676', '#bfb3a0'], speed: 7, life: 0.4, size: 2, gravity: -8, spread: 3
+        });
+      }
+    }
   }
 
   function startEndFx(outcome) {
@@ -1433,7 +1445,7 @@
 
     // 我方精灵
     if (aboard) {
-      SPRITES.draw(ctx, global.SPRITES.forTank(t.chassis), hx - 16, hy - 11, 3, false);
+      SPRITES.draw(ctx, global.SPRITES.forTank(t.chassis), hx - 16 - (Battle.recoil > 0 ? 1 : 0), hy - 11, 3, false);
     } else {
       SPRITES.draw(ctx, SPRITES.get('hunter'), hx - 3, hy - 3, 3, false);
     }
