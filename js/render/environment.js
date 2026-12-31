@@ -115,26 +115,70 @@
   /* ---------- 通用像素小件 ---------- */
 
   function drawScrub(g, x, y, seed) {
-    const n = 1 + Math.floor(hash2(x, y, seed) * 2);
-    for (let i = 0; i < n; i++) {
-      const bx = x + 2 + Math.floor(hash2(x + i * 7, y, seed + 3) * 11);
-      const by = y + 4 + Math.floor(hash2(x, y + i * 5, seed + 5) * 10);
-      fill(g, bx - 2, by + 2, 7, 2, 'rgba(38,30,16,.24)');
-      fill(g, bx - 2, by - 1, 6, 4, '#4f5d44');
-      fill(g, bx - 1, by - 3, 4, 3, '#5e6b57');
-      fill(g, bx - 1, by - 2, 2, 2, '#76855f');
-      fill(g, bx + 3, by - 3, 1, 4, '#b29a62');
-      fill(g, bx - 3, by - 1, 1, 3, '#94804f');
+    // 三种植物变体：绿灌木丛 / 干枯草丛 / 深色矮灌木（按坐标确定性选择，降低重复感）
+    const v = hash2(x, y, 777);
+    if (v < 0.38) {
+      const n = 1 + Math.floor(hash2(x, y, seed) * 2);
+      for (let i = 0; i < n; i++) {
+        const bx = x + 2 + Math.floor(hash2(x + i * 7, y, seed + 3) * 11);
+        const by = y + 4 + Math.floor(hash2(x, y + i * 5, seed + 5) * 10);
+        fill(g, bx - 2, by + 2, 7, 2, 'rgba(38,30,16,.24)');
+        fill(g, bx - 2, by - 1, 6, 4, '#4f5d44');
+        fill(g, bx - 1, by - 3, 4, 3, '#5e6b57');
+        fill(g, bx - 1, by - 2, 2, 2, '#76855f');
+        fill(g, bx + 3, by - 3, 1, 4, '#b29a62');
+        fill(g, bx - 3, by - 1, 1, 3, '#94804f');
+      }
+    } else if (v < 0.72) {
+      // 干枯草丛：细长秆散开，暖沙色
+      const bx = x + 4 + Math.floor(hash2(x, y, seed + 1) * 8);
+      const by = y + 6 + Math.floor(hash2(x, y, seed + 2) * 8);
+      fill(g, bx - 3, by + 2, 8, 2, 'rgba(38,30,16,.20)');
+      for (let i = 0; i < 5; i++) {
+        const sx = bx - 3 + i * 2;
+        const hh = 3 + Math.floor(hash2(x + i, y, seed + 4) * 4);
+        const lean = i < 2 ? -1 : (i > 2 ? 1 : 0);
+        fill(g, sx + lean, by - hh, 1, hh, i & 1 ? '#b09a5e' : '#94804f');
+        if (hash2(x + i, y, seed + 6) > 0.6) fill(g, sx + lean * 2, by - hh - 1, 1, 2, '#b09a5e');
+      }
+    } else {
+      // 深色矮灌木：低矮宽冠
+      const bx = x + 3 + Math.floor(hash2(x, y, seed + 7) * 6);
+      const by = y + 8 + Math.floor(hash2(x, y, seed + 8) * 4);
+      fill(g, bx - 4, by + 2, 10, 2, 'rgba(24,20,12,.28)');
+      fill(g, bx - 4, by - 2, 9, 4, '#3e4a38');
+      fill(g, bx - 3, by - 4, 7, 3, '#46543e');
+      fill(g, bx - 2, by - 3, 2, 2, '#5a6a4e');
+      fill(g, bx + 3, by - 1, 2, 2, '#32402e');
     }
   }
 
   function drawStone(g, x, y, seed) {
-    const w = 5 + ((hash2(x, y, seed) * 4) | 0);
-    const h = 3 + ((hash2(x, y, seed + 1) * 3) | 0);
-    fill(g, x + 1, y + h, w, 2, 'rgba(35,28,18,.25)');
-    fill(g, x, y, w, h, '#827a6c');
-    fill(g, x + 1, y, w - 2, 1, '#a29a88');
-    fill(g, x, y + h - 1, w, 1, '#5b554a');
+    // 三种岩石变体：圆形砾石 / 扁平板岩 / 碎石堆
+    const v = hash2(x, y, 888);
+    if (v < 0.45) {
+      const w = 5 + ((hash2(x, y, seed) * 4) | 0);
+      const h = 3 + ((hash2(x, y, seed + 1) * 3) | 0);
+      fill(g, x + 1, y + h, w, 2, 'rgba(35,28,18,.25)');
+      fill(g, x, y, w, h, '#827a6c');
+      fill(g, x + 1, y, w - 2, 1, '#a29a88');
+      fill(g, x, y + h - 1, w, 1, '#5b554a');
+    } else if (v < 0.75) {
+      const w = 9 + ((hash2(x, y, seed) * 4) | 0);
+      fill(g, x, y + 5, w, 2, 'rgba(35,28,18,.22)');
+      fill(g, x, y + 1, w, 4, '#8a8274');
+      fill(g, x + 1, y, w - 2, 2, '#a49c8a');
+      fill(g, x, y + 4, w, 1, '#5b554a');
+      fill(g, x + 2, y + 2, w - 5, 1, 'rgba(60,52,42,.4)');
+    } else {
+      fill(g, x, y + 6, 12, 2, 'rgba(35,28,18,.22)');
+      fill(g, x, y + 3, 4, 3, '#8a8274');
+      fill(g, x, y + 3, 4, 1, '#a29a88');
+      fill(g, x + 5, y + 1, 5, 5, '#7b746a');
+      fill(g, x + 5, y + 1, 5, 1, '#9c9484');
+      fill(g, x + 6, y + 2, 2, 1, '#5f594e');
+      fill(g, x + 4, y + 5, 3, 2, '#8a8274');
+    }
   }
 
   /* ---------- 人物（NPC 与设施标识的像素化绘制，NPC 仍由原瓦片字符定位） ---------- */
@@ -335,7 +379,15 @@
     }
     fill(g, left - 4, top + 12, right - left + 8, 2, '#2c353a');
     fill(g, left, top + 14, right - left, 3, 'rgba(0,0,0,.30)');
-    // 门与暖光缝隙
+    // 墙面风化：横向板缝 + 窗下污渍（木板旅店材质）
+    fill(g, left, top + 16, right - left, 1, 'rgba(90,64,34,.22)');
+    fill(g, left, top + 31, right - left, 1, 'rgba(90,64,34,.18)');
+    fill(g, right - 22, top + 28, 2, 6, 'rgba(56,40,22,.35)');
+    fill(g, left + 14, top + 26, 1, 7, 'rgba(56,40,22,.28)');
+    // 门与暖光缝隙（含门框）
+    fill(g, cx - 7, by - 17, 14, 1, '#4c3a26');
+    fill(g, cx - 7, by - 16, 1, 16, '#4c3a26');
+    fill(g, cx + 6, by - 16, 1, 16, '#4c3a26');
     fill(g, cx - 6, by - 16, 12, 16, '#3e2a17');
     fill(g, cx - 5, by - 15, 10, 15, '#553a22');
     fill(g, cx - 1, by - 15, 1, 15, '#2e1e10');
@@ -347,9 +399,15 @@
     fill(g, left + 9, top + 20, 1, 7, '#5a3d22');
     fill(g, left + 6, top + 23, 8, 1, '#5a3d22');
     fill(g, right - 20, top + 19, 10, 9, '#3a2a18');
-    fill(g, right - 19, top + 20, 8, 7, '#f4b45f');
-    fill(g, right - 16, top + 20, 1, 7, '#5a3d22');
+    fill(g, right - 19, top + 20, 8, 7, '#6d5738');
+    fill(g, right - 16, top + 20, 1, 7, '#4c3c26');
     fill(g, right - 19, top + 23, 8, 1, '#5a3d22');
+    fill(g, right - 19, top + 20, 8, 1, 'rgba(232,220,196,.18)');
+    // 门口排水格栅
+    fill(g, cx + 14, by - 2, 8, 4, '#3a332a');
+    fill(g, cx + 15, by - 1, 1, 2, '#241f18');
+    fill(g, cx + 18, by - 1, 1, 2, '#241f18');
+    fill(g, cx + 21, by - 1, 1, 2, '#241f18');
     // 招牌（床铺图标）
     fill(g, cx - 13, top + 14, 16, 9, '#232a2c');
     fill(g, cx - 12, top + 15, 14, 7, '#2f383b');
@@ -402,6 +460,12 @@
     fill(g, right - 10, top + 21, 10, by - top - 21, '#99825f');
     fill(g, left, top + 21, 2, by - top - 21, 'rgba(255,235,190,.20)');
     fill(g, right - 10, top + 21, 10, by - top - 21, '#7f6c4f');
+    // 柱面锈迹与通风口
+    fill(g, left + 2, top + 30, 1, 6, 'rgba(122,71,42,.5)');
+    fill(g, left + 3, top + 34, 1, 4, 'rgba(122,71,42,.35)');
+    fill(g, right - 4, top + 30, 1, 8, 'rgba(122,71,42,.45)');
+    fill(g, right - 8, top + 26, 4, 3, '#1c2325');
+    fill(g, right - 8, top + 27, 4, 1, 'rgba(232,220,196,.14)');
     // 维修车间开口（深色内部 + 卷帘）
     fill(g, cx - 19, top + 21, 38, by - top - 21, '#1c2325');
     fill(g, cx - 18, top + 22, 36, 6, '#46565d');
@@ -701,6 +765,13 @@
       drawRoadPath(g, [{ x: gate ? gate.x : w / 2, y: gate ? gate.y - 6 : h - 30 }, { x: gate ? gate.x : w / 2, y: 104 }, { x: 184, y: 74 }, { x: 120, y: 48 }], 10, seed + 46);
       drawRoadPath(g, [{ x: 184, y: 74 }, { x: 250, y: 72 }], 8, seed + 47);
     }
+    // 路边排水格栅（贴出口便道，确定性）
+    if (gate) {
+      fill(g, gate.x - 22, gate.y - 4, 8, 4, '#3a332a');
+      fill(g, gate.x - 21, gate.y - 3, 1, 2, '#241f18');
+      fill(g, gate.x - 18, gate.y - 3, 1, 2, '#241f18');
+      fill(g, gate.x - 15, gate.y - 3, 1, 2, '#241f18');
+    }
     g.restore();
 
     // 5) 城墙 / 边界
@@ -913,6 +984,31 @@
         if (rows[my][mx] !== 'g') continue;
         drawScrub(g, mx * TILE, my * TILE, seed + 71 + mx + my);
       }
+    }
+  }
+
+  function drawDeadTree(g, cx, baseY, seed) {
+    // 干枯树：弯曲枯干 + 光秃分枝，废土竖向地标（纯视觉，烘焙进地面缓存）
+    const h = 12 + Math.floor(hash2(cx, baseY, seed) * 5);
+    fill(g, cx - 4, baseY - 1, 8, 2, 'rgba(24,18,10,.30)');
+    let tx = cx;
+    for (let i = 0; i < h; i++) {
+      const yy = baseY - 1 - i;
+      if (i > 2 && i % 4 === 0) tx += (hash2(cx + i, baseY, seed + 2) > 0.5 ? 1 : -1);
+      fill(g, tx - 1, yy, 2, 1, i < h * 0.4 ? '#4e3b28' : '#3a2c1e');
+      if (i % 3 === 1) fill(g, tx - 1, yy, 1, 1, '#5e4832');
+    }
+    const topY = baseY - h;
+    for (let s = -1; s <= 1; s += 2) {
+      let bx = tx, by = topY + 2 + Math.floor(hash2(cx, baseY, seed + 3) * 2);
+      const len = 4 + Math.floor(hash2(cx, baseY, seed + 4) * 3);
+      for (let i = 0; i < len; i++) {
+        bx += s;
+        by -= (i % 2 === 0 ? 1 : 0);
+        fill(g, bx, by, 1, 1, '#3a2c1e');
+      }
+      fill(g, bx + s, by, 1, 1, '#3a2c1e');
+      fill(g, bx + s * 2, by - 1, 1, 1, '#3a2c1e');
     }
   }
 
@@ -1202,6 +1298,24 @@
       fill(g, 36, railY - 26, 12, 3, '#5d4a30');
       fill(g, 248, railY - 26, 12, 3, '#5d4a30');
       drawMineCart(g, 128, railY);
+    }
+
+    // 3.5) 干枯树（稀疏竖向地标，避开道路 / 出口 / 触发点）
+    for (let my = 1; my < mh - 1; my++) {
+      for (let mx = 1; mx < mw - 1; mx++) {
+        if (rows[my][mx] !== '.') continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) {
+          for (let dx = -1; dx <= 1 && !near; dx++) {
+            const cc = rows[my + dy] ? rows[my + dy][mx + dx] : '';
+            if (cc === 's' || cc === 'G' || cc === 'X' || cc === 'Z') near = true;
+          }
+        }
+        if (near) continue;
+        if (hash2(mx, my, seed + 85) > 0.968) {
+          drawDeadTree(g, mx * TILE + 8, my * TILE + 15, seed + 86);
+        }
+      }
     }
 
     // 4) 残垣断壁
