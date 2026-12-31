@@ -1,0 +1,112 @@
+{
+  "resolution": [
+    384,
+    216
+  ],
+  "scenes": {
+    "title": {
+      "raw": "raw/title.png",
+      "review": "title_3x.png"
+    },
+    "town": {
+      "raw": "raw/town.png",
+      "review": "town_3x.png"
+    },
+    "overworld": {
+      "raw": "raw/overworld.png",
+      "review": "overworld_3x.png"
+    },
+    "factory": {
+      "raw": "raw/factory.png",
+      "review": "factory_3x.png"
+    },
+    "outpost": {
+      "raw": "raw/outpost.png",
+      "review": "outpost_3x.png"
+    },
+    "ruins": {
+      "raw": "raw/ruins.png",
+      "review": "ruins_3x.png"
+    },
+    "bunker": {
+      "raw": "raw/bunker.png",
+      "review": "bunker_3x.png"
+    },
+    "gate": {
+      "raw": "raw/gate.png",
+      "review": "gate_3x.png"
+    },
+    "watch": {
+      "raw": "raw/watch.png",
+      "review": "watch_3x.png"
+    },
+    "camp": {
+      "raw": "raw/camp.png",
+      "review": "camp_3x.png"
+    },
+    "fort": {
+      "raw": "raw/fort.png",
+      "review": "fort_3x.png"
+    },
+    "mine": {
+      "raw": "raw/mine.png",
+      "review": "mine_3x.png"
+    },
+    "tank": {
+      "raw": "raw/tank.png",
+      "review": "tank_3x.png"
+    },
+    "walk_frame": {
+      "raw": "raw/walk_frame.png",
+      "review": "walk_frame_3x.png"
+    },
+    "mount_fx": {
+      "raw": "raw/mount_fx.png",
+      "review": "mount_fx_3x.png"
+    },
+    "battle_normal": {
+      "raw": "raw/battle_normal.png",
+      "review": "battle_normal_3x.png"
+    },
+    "battle_boss": {
+      "raw": "raw/battle_boss.png",
+      "review": "battle_boss_3x.png"
+    },
+    "battle_muzzle": {
+      "raw": "raw/battle_muzzle.png",
+      "review": "battle_muzzle_3x.png"
+    },
+    "battle_cannon": {
+      "raw": "raw/battle_cannon.png",
+      "review": "battle_cannon_3x.png"
+    },
+    "battle_items": {
+      "raw": "raw/battle_items.png",
+      "review": "battle_items_3x.png"
+    },
+    "battle_skill": {
+      "raw": "raw/battle_skill.png",
+      "review": "battle_skill_3x.png"
+    },
+    "menu": {
+      "raw": "raw/menu.png",
+      "review": "menu_3x.png"
+    },
+    "menu_status": {
+      "raw": "raw/menu_status.png",
+      "review": "menu_status_3x.png"
+    },
+    "menu_quest": {
+      "raw": "raw/menu_quest.png",
+      "review": "menu_quest_3x.png"
+    },
+    "shop": {
+      "raw": "raw/shop.png",
+      "review": "shop_3x.png"
+    },
+    "garage": {
+      "raw": "raw/garage.png",
+      "review": "garage_3x.png"
+    }
+  }
+}

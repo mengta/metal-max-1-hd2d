@@ -1440,7 +1440,8 @@
       if (e.gone) return;
       const box = enemyBox(e, i);
       const fade = (e.hp <= 0 && e.dead > 0) ? Math.max(0, e.dead / 0.45) : 1;
-      groundShadow(ctx, box.cx, ENEMY_GROUND - 1, Math.round(box.w * 0.32), Math.max(3, Math.round(box.scale * 1.4)), 0.26 * fade);
+      groundShadow(ctx, box.cx, ENEMY_GROUND - 1, Math.round(box.w * 0.38), Math.max(4, Math.round(box.scale * 1.6)), 0.16 * fade);
+      groundShadow(ctx, box.cx, ENEMY_GROUND - 1, Math.round(box.w * 0.30), Math.max(3, Math.round(box.scale * 1.2)), 0.28 * fade);
     });
 
     // 我方精灵

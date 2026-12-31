@@ -52,6 +52,17 @@
   }
   function fill(g, x, y, w, h, color) { g.fillStyle = color; g.fillRect(x, y, w, h); }
 
+  /* 像素阶梯接触阴影（与 Lighting.groundShadow 同一语言：整数行递减宽度，无抗锯齿） */
+  function groundShadow(g, cx, cy, rx, ry, alpha) {
+    const r = Math.max(1, Math.round(ry));
+    g.fillStyle = 'rgba(12,9,5,' + (alpha == null ? 0.3 : alpha) + ')';
+    for (let dy = -r; dy <= r; dy++) {
+      const t = dy / (r + 0.5);
+      const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - t * t)));
+      if (w > 0) g.fillRect(Math.round(cx - w), Math.round(cy + dy), w * 2, 1);
+    }
+  }
+
   /* ---------- 画质档位 ---------- */
 
   function quality() {
@@ -200,9 +211,9 @@
 
   function drawNpc(g, cx, by, ch) {
     const p = NPC_PAL[ch] || NPC_PAL.P;
-    // 接触阴影
-    fill(g, cx - 5, by - 1, 10, 2, 'rgba(20,14,8,.36)');
-    fill(g, cx - 4, by, 8, 1, 'rgba(20,14,8,.24)');
+    // 接触阴影（像素阶梯双层）
+    groundShadow(g, cx, by, 6, 1, 0.20);
+    groundShadow(g, cx, by, 4, 1, 0.30);
     // 腿与靴
     fill(g, cx - 3, by - 4, 2, 4, p.dark);
     fill(g, cx + 1, by - 4, 2, 4, p.dark);
@@ -1000,7 +1011,7 @@
   function drawDeadTree(g, cx, baseY, seed) {
     // 干枯树：弯曲枯干 + 光秃分枝，废土竖向地标（纯视觉，烘焙进地面缓存）
     const h = 12 + Math.floor(hash2(cx, baseY, seed) * 5);
-    fill(g, cx - 4, baseY - 1, 8, 2, 'rgba(24,18,10,.30)');
+    groundShadow(g, cx, baseY, 8, 1, 0.26);
     let tx = cx;
     for (let i = 0; i < h; i++) {
       const yy = baseY - 1 - i;
@@ -1025,8 +1036,7 @@
   function drawWildWreck(g, cx, baseY, seed) {
     // 废弃战车残骸（沙埋、锈蚀、断炮管）；baseY 为残骸底部地面线
     const cy = baseY - 11;
-    g.fillStyle = 'rgba(22,16,8,.32)';
-    g.beginPath(); g.ellipse(cx + 4, cy + 11, 26, 8, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx + 4, cy + 11, 26, 6, 0.26);
     // 沙丘堆积
     g.fillStyle = '#b18b55';
     g.beginPath(); g.ellipse(cx, cy + 9, 25, 8, 0, 0, Math.PI * 2); g.fill();
@@ -1087,8 +1097,7 @@
   function drawWatchtower(g, cx, cy, seed, lights) {
     // 风蚀瞭望台：木塔 + 顶棚 + 梯子（纯视觉，不改变碰撞）
     const by = cy + 10;
-    g.fillStyle = 'rgba(20,14,8,.28)';
-    g.beginPath(); g.ellipse(cx + 2, by + 2, 18, 5, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx + 3, by + 1, 18, 4, 0.24);
     // 四条塔腿
     fill(g, cx - 12, by - 26, 3, 26, '#4b3a24');
     fill(g, cx + 9, by - 26, 3, 26, '#3c2e1c');
@@ -1123,8 +1132,7 @@
   function drawMineVent(g, cx, cy, seed, lights) {
     // 废矿深处 Boss 巢穴入口：支护木架 + 黑洞 + 红色警示光
     const by = cy + 10;
-    g.fillStyle = 'rgba(14,10,6,.4)';
-    g.beginPath(); g.ellipse(cx, by + 1, 20, 6, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx, by + 1, 20, 4, 0.30);
     // 矿洞开口
     g.fillStyle = '#0c0e10';
     g.beginPath();
@@ -1172,8 +1180,7 @@
 
   function drawTent(g, cx, by, lights) {
     // 商队帐篷
-    g.fillStyle = 'rgba(18,12,6,.3)';
-    g.beginPath(); g.ellipse(cx + 3, by + 2, 20, 5, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx + 3, by + 1, 20, 4, 0.26);
     g.fillStyle = '#8a6b4b';
     g.beginPath();
     g.moveTo(cx - 18, by); g.lineTo(cx, by - 22); g.lineTo(cx + 18, by);
@@ -1195,8 +1202,7 @@
 
   function drawCampfire(g, cx, cy, time, lights) {
     // 营地篝火（石圈 + 木柴 + 火苗基座；粒子由粒子层补充）
-    g.fillStyle = 'rgba(20,12,6,.3)';
-    g.beginPath(); g.ellipse(cx, cy + 2, 11, 4, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx, cy + 1, 11, 3, 0.26);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       fill(g, Math.round(cx + Math.cos(a) * 9) - 2, Math.round(cy + Math.sin(a) * 3.4) - 2, 4, 3, i & 1 ? '#7d7466' : '#8d8478');
@@ -1212,8 +1218,7 @@
 
   function drawFortBunker(g, cx, by, lights) {
     // 边境堡垒哨塔：沙袋 + 混凝土哨位 + 天线 + 旗帜
-    g.fillStyle = 'rgba(16,11,6,.32)';
-    g.beginPath(); g.ellipse(cx + 3, by + 2, 24, 6, 0, 0, Math.PI * 2); g.fill();
+    groundShadow(g, cx + 3, by + 1, 24, 4, 0.28);
     // 混凝土主体
     fill(g, cx - 20, by - 18, 40, 18, '#6d7a6b');
     fill(g, cx - 20, by - 18, 40, 3, '#8d9a8b');
