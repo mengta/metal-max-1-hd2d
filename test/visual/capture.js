@@ -196,6 +196,12 @@ const SCENES = [
       var s = SAVE.freshState(); s.hunter.money = 120; s.tank.aboard = true;
       World.enter(s); World.gotoMap('town', 10, 8);
   ` },
+  { name: 'walk_frame', script: `
+      Main.scene = 'world'; Battle.active = false;
+      var s = SAVE.freshState(); s.hunter.money = 120;
+      World.enter(s); World.gotoMap('town', 10, 8);
+      World.handleKey('ArrowDown'); World._time = 0.2;
+  ` },
   { name: 'mount_fx', script: `
       Main.scene = 'world'; Battle.active = false;
       var s = SAVE.freshState(); s.hunter.money = 120;

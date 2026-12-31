@@ -51,39 +51,44 @@
     return c;
   }
 
-  /* ---------- 主角：12×14 基准 + 1px 描边 => 14×16 ---------- */
+  /* ---------- 主角：12×14 基准 + 1px 描边 => 14×16 ----------
+   * 外套三阶明暗（c 高光肩带 / C 主体 / d 暗部：臂内外缘、衣领开襟、下摆），
+   * 手臂与躯干以 1px 暗线分离，面部鼻影/嘴影，头发高光。光源“上方偏左”。 */
   const hunterPal = {
-    H: '#8a4b2e', F: '#e6d3b3', E: '#1b1f20', C: '#c98d4b', c: '#e6ae62',
-    D: '#8a4b2e', B: '#3c4a52', L: '#5e6b57', O: '#2b2620'
+    H: '#8a4b2e', h: '#9c5c36', F: '#e6d3b3', f: '#d0b48f', E: '#1b1f20',
+    C: '#c98d4b', c: '#e6ae62', d: '#a06a32', D: '#744428',
+    B: '#3c4a52', L: '#5e6b57', O: '#2b2620'
   };
   const hunterRows = [
-    "....HHHH....",
     "...HHHHHH...",
-    "..HHFFFFHH..",
+    "..HhhhhhHH..",
+    "..HFFFFFFH..",
     "..HFEFFEFH..",
-    "...FFFFFF...",
-    "....FFFF....",
-    "..CCCCCCCC..",
-    ".CCCCCCCCCC.",
-    ".CcCDCCCDcC.",
+    "...FFfFFF...",
+    "....FFfF....",
+    "..cCCCCCCc..",
+    ".dCdCddCdCd.",
+    ".dCcDCCDCCd.",
+    ".dddddddddd.",
     "..BBBBBBBB..",
     "..LLL..LLL..",
     "..LLL..LLL..",
-    "..OOO..OOO..",
-    "............"
+    "..OOO..OOO.."
   ];
+  /* 步行第二帧：左脚抬起（靴上提一像素），右脚落地——替代整体 1px 抖动 */
 
-  /* ---------- 猎犬：12×8 基准 + 1px 描边 => 14×10 ---------- */
-  const dogPal = { D: '#8a6b4b', G: '#b08a62', F: '#e6d3b3', E: '#1b1f20', L: '#5e6b57', O: '#2b2620' };
+  /* ---------- 猎犬：12×8 基准 + 1px 描边 => 14×10 ----------
+   * 四肢与躯干分离（留 1px 空隙），背部毛色断点，耳内层/尾尖高光。 */
+  const dogPal = { D: '#8a6b4b', G: '#b08a62', F: '#e6d3b3', E: '#1b1f20', g: '#c9a87c', d: '#6e5434', O: '#2b2620' };
   const dogRows = [
-    "..DD........",
-    ".DDDD....DD.",
-    ".DFFDFFFFDD.",
+    ".DD.........",
+    ".DDD....gD..",
+    ".DGFFDFFFDD.",
     ".DFEFFEFFFD.",
-    "..GGGGGGGG..",
+    "..GGGGdGGG..",
     "...DDDDDD...",
-    "..LLL..LLL..",
-    "..OO...OO..."
+    "..DD....DD..",
+    "..OO....OO.."
   ];
 
   /* ---------- 战车：24×16 基准 + 1px 描边 => 26×18 ----------
@@ -289,6 +294,10 @@
   const cache = {};
   function build() {
     cache.hunter = withOutline(makeSprite(hunterRows, hunterPal), OUTLINE);
+    const hunterStepRows = hunterRows.slice();
+    hunterStepRows[12] = "..OOO..LLL..";
+    hunterStepRows[13] = ".......OOO..";
+    cache.hunter_step = withOutline(makeSprite(hunterStepRows, hunterPal), OUTLINE);
     cache.dog = withOutline(makeSprite(dogRows, dogPal), OUTLINE);
     cache.tank = withOutline(makeSprite(tankScoutRows, tankScoutPal), OUTLINE);
     cache.tank_scout = cache.tank;

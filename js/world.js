@@ -1371,7 +1371,9 @@
     } else {
       shadow(px + 6, py + 13, 10, 3, 0.16);
       shadow(px + 6, py + 13, 7.5, 2.4, 0.34);
-      SPRITES.draw(ctx, SPRITES.get('hunter'), px - 1, py - 3 + hop + stepBob, 1, false);
+    // 步行两帧：移动时交替抬腿（替代整体 1px 抖动）；静止时用立正帧
+    const walkFrame = moving && (Math.floor(World._time * 8) & 1) ? 'hunter_step' : 'hunter';
+      SPRITES.draw(ctx, SPRITES.get(walkFrame), px - 1, py - 3 + hop, 1, false);
     }
     if (st.dog.hp > 0) {
       const dx = World.dir.x !== 0 ? -World.dir.x * TILE : -TILE;

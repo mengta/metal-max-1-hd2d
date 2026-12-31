@@ -179,6 +179,39 @@
     fill(g, cx - 4, by - 17, 8, 2, p.hat);
     fill(g, cx - 5, by - 15, 10, 1, p.dark);
     fill(g, cx - 1, by - 17, 2, 2, p.accent);
+    // 身份持物 / 背负（纯视觉：不改变碰撞与交互判定）
+    if (ch === 'E' || ch === 'N' || ch === 'L' || ch === 'A' || ch === 'H') {
+      // 猎人 / 哨兵长枪（贴身竖持）：木托 + 钢管 + 准星
+      fill(g, cx + 5, by - 14, 1, 10, '#5b4630');
+      fill(g, cx + 5, by - 17, 1, 3, '#3c4a52');
+      fill(g, cx + 5, by - 18, 1, 1, '#23292b');
+    } else if (ch === 'J') {
+      // 矿道向导提灯：提杆 + 灯壳 + 灯光
+      fill(g, cx + 5, by - 12, 1, 3, '#3c4a52');
+      fill(g, cx + 4, by - 9, 3, 4, '#3c4a52');
+      fill(g, cx + 5, by - 8, 1, 2, '#ffd98c');
+    } else if (ch === 'K') {
+      // 修车工扳手：钢色 L 形
+      fill(g, cx + 5, by - 12, 1, 8, '#8a939b');
+      fill(g, cx + 4, by - 13, 3, 1, '#8a939b');
+      fill(g, cx + 6, by - 12, 1, 2, '#5f6a72');
+    } else if (ch === 'Q') {
+      // 流动商人背筐
+      fill(g, cx - 8, by - 12, 3, 7, '#8a6b4b');
+      fill(g, cx - 8, by - 13, 3, 1, '#c98d4b');
+      fill(g, cx - 7, by - 10, 1, 4, '#5b432c');
+    } else if (ch === 'P') {
+      // 巡逻队员胸前望远镜
+      fill(g, cx - 2, by - 9, 4, 2, '#23292b');
+      fill(g, cx - 1, by - 7, 2, 1, '#3c4a52');
+    } else if (ch === 'C') {
+      // 斥候围巾
+      fill(g, cx - 3, by - 10, 6, 1, '#7fb7b8');
+      fill(g, cx + 2, by - 9, 2, 3, '#5f9aa0');
+    } else if (ch === 'M') {
+      // 营地向导手杖
+      fill(g, cx - 6, by - 12, 1, 12, '#5b4630');
+    }
     // 头顶交互提示（像素菱形）
     fill(g, cx, by - 22, 2, 1, '#e89a4a');
     fill(g, cx - 1, by - 21, 4, 2, '#e89a4a');
