@@ -126,6 +126,8 @@ print(idx['ids']['desert-sand-ground'])   # 完整元数据
 整体对比页截图：`test/visual/screens/asset-integration/comparison_full.png`。
 复现命令：`node test/visual/asset-preview-capture.js`（需本机 Chrome/Edge，零 npm 依赖）。
 
+> 状态更新：上述 4 类接入验证已完成并已按用户确认进入游戏替换（工厂/矿道/城镇建筑/荒野土路），详见 `docs/asset-replacement-report.md`；Manifest 中对应素材状态为 `integrated`，评估后未采用的坦克/无缝沙地标记为 `rejected` 并附原因。设置页可一键切换「素材：导入/原创」。
+
 > 说明：接入后画面为 **Mockup 验证**（用导入素材在相同 384×216 逻辑分辨率下组合），**未替换游戏内现有资源**；`importStatus` 标记为 `validated`（接入验证通过，待确认）。正式替换需用户确认后走视觉回归流程。
 
 ---

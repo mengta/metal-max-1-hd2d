@@ -47,6 +47,10 @@
     try { return global.SAVE.getSettings().quality || 'medium'; } catch (err) { return 'medium'; }
   }
 
+  function assetSkin() {
+    try { return global.SAVE.getSettings().assetsSkin || 'imported'; } catch (err) { return 'imported'; }
+  }
+
   function uiSound(name) { if (global.Sound && global.Sound[name]) global.Sound[name](); }
 
   function volumeLevel() {
@@ -901,6 +905,7 @@
       muted ? "声音：关（回车开启）" : "声音：开（回车关闭）",
       "音量：" + volLabel + "（回车切换档位）",
       "画质：" + QUALITY_LABELS[qualityLevel()] + "（回车切换档位）",
+      "素材：" + (assetSkin() === 'classic' ? "原创" : "导入") + "（回车切换）",
       "返回"
     ];
   }
@@ -965,6 +970,11 @@
           const cur = QUALITY_MODES.indexOf(qualityLevel());
           const next = QUALITY_MODES[(cur + 1) % QUALITY_MODES.length];
           global.SAVE.saveSettings({ quality: next });
+          uiSound('confirm');
+        } else if (World.settingsIndex === 3) {
+          const next = assetSkin() === 'classic' ? 'imported' : 'classic';
+          global.SAVE.saveSettings({ assetsSkin: next });
+          if (global.IMPORTED_ASSETS && global.IMPORTED_ASSETS.refresh) global.IMPORTED_ASSETS.refresh();
           uiSound('confirm');
         } else { uiSound('cancel'); World.menuPage = 'main'; }
       }
@@ -1177,6 +1187,11 @@
             const cur = QUALITY_MODES.indexOf(qualityLevel());
             const next = QUALITY_MODES[(cur + 1) % QUALITY_MODES.length];
             global.SAVE.saveSettings({ quality: next });
+            uiSound('confirm');
+          } else if (i === 3) {
+            const next = assetSkin() === 'classic' ? 'imported' : 'classic';
+            global.SAVE.saveSettings({ assetsSkin: next });
+            if (global.IMPORTED_ASSETS && global.IMPORTED_ASSETS.refresh) global.IMPORTED_ASSETS.refresh();
             uiSound('confirm');
           } else { uiSound('cancel'); World.menuPage = 'main'; }
         }

@@ -180,15 +180,17 @@
       "desert-dirt-ground",
       "decoration-tree-large",
       "city-tileset-16",
-      "factory-tileset-16",
       "battle-units-tileset"
     ],
-    "validated": [
+    "rejected": [
       "tank-green",
-      "desert-sand-ground",
+      "desert-sand-ground"
+    ],
+    "integrated": [
       "wild-road-tileset",
       "town-tileset-16",
-      "dungeon-tileset-16"
+      "dungeon-tileset-16",
+      "factory-tileset-16"
     ]
   },
   "ids": {
@@ -254,7 +256,7 @@
         "olive"
       ],
       "commercial": true,
-      "importStatus": "validated",
+      "importStatus": "rejected",
       "notes": "橄榄绿涂装，与现有自绘战车色系最接近，优先替换候选。",
       "validation": {
         "category": "坦克",
@@ -262,7 +264,8 @@
         "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
         "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
         "note": "0.5× 最近邻降采样后 37×35，机械结构清晰；替换现有自绘战车前需确认（现有自绘 3 底盘 26×18 更贴合 16px 瓦片）。"
-      }
+      },
+      "rejection": "进入游戏替换评估未通过：75×70 偏扁平卡通、缺少现有三底盘差异化与 1px 描边层级，世界内 0.5× 后仍大于 16px 瓦片网格；保留自绘战车，此素材作为参考与可选皮肤备选。"
     },
     "tank-red": {
       "id": "tank-red",
@@ -326,7 +329,7 @@
         "seamless"
       ],
       "commercial": true,
-      "importStatus": "validated",
+      "importStatus": "rejected",
       "notes": "无缝沙地 128×128，可直接平铺；128/16=8 倍于原生瓦片，铺贴无需缩放。",
       "validation": {
         "category": "荒漠",
@@ -334,7 +337,8 @@
         "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
         "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
         "note": "128×128 无缝平铺免缩放；与现有烘焙沙地纹理风格差异明显（更扁平卡通），建议作为可选主题而非直接替换。"
-      }
+      },
+      "rejection": "进入游戏替换评估未通过：无缝沙地为大块扁平多边形色块，与现有沙丘抖动、残骸、建筑暖沙色板不统一；荒漠类改用土路瓦片 tile_05 接入，沙地保留程序绘制。"
     },
     "desert-dirt-ground": {
       "id": "desert-dirt-ground",
@@ -401,14 +405,15 @@
         "urban"
       ],
       "commercial": true,
-      "importStatus": "validated",
-      "notes": "公路/土路瓦片族（共 524 块 64×64）；本条目以土路代表块 tile_05 作为预览与检索入口，完整目录见 assets/raw/kenney-top-down-shooter/PNG/Tiles/。游戏 16px 瓦片的 4 倍，导入须按 4:1 最近邻降采样评估。",
+      "importStatus": "integrated",
+      "notes": "公路/土路瓦片族（共 524 块 64×64）；本条目以土路代表块 tile_05 作为预览与检索入口，完整目录见 assets/raw/kenney-top-down-shooter/PNG/Tiles/。游戏 16px 瓦片的 4 倍，导入须按 4:1 最近邻降采样评估。 【已接入】tile_05 64×64 按 4:1 最近邻降采样为 16×16 并调色，作为 Canvas 图案沿沙土小径连续铺设（保留原小径外形/车辙逻辑）。",
       "validation": {
         "category": "荒漠",
-        "stage": "mockup-validated",
+        "stage": "integrated",
         "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
         "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
-        "note": "tile_05 土路 64×64 原尺寸铺成横带；若入游戏需 4:1 最近邻降采样为 16px 后复查纹理。"
+        "note": "tile_05 土路 64×64 原尺寸铺成横带；若入游戏需 4:1 最近邻降采样为 16px 后复查纹理。",
+        "target": "js/render/environment.js · drawWildRoadTiles（wild 主题土路）"
       }
     },
     "town-tileset-16": {
@@ -436,14 +441,15 @@
         "16px"
       ],
       "commercial": true,
-      "importStatus": "validated",
-      "notes": "原生 16px，与游戏瓦片 1:1 匹配，可直接用于程序化建筑替换（需用户确认）。",
+      "importStatus": "integrated",
+      "notes": "原生 16px，与游戏瓦片 1:1 匹配，可直接用于程序化建筑替换（需用户确认）。 【已接入】整栋建筑替换：房屋 A（48×64，cols0-2,rows4-7）用于客栈；房屋 B（32×64，cols4-5,rows4-7）用于车库/商店，叠加原有招牌、遮阳篷与灯光；空间不足时回退程序建筑。",
       "validation": {
         "category": "建筑",
-        "stage": "mockup-validated",
+        "stage": "integrated",
         "before": "test/visual/screens/asset-integration/before_programmatic_town.png",
         "after": "test/visual/screens/asset-integration/after_imported_town_tilemap.png",
-        "note": "16px 图集 12×11，1:1 匹配游戏瓦片尺寸；本 Mockup 仅展示图集内容，未做地图拼装替换。"
+        "note": "16px 图集 12×11，1:1 匹配游戏瓦片尺寸；本 Mockup 仅展示图集内容，未做地图拼装替换。",
+        "target": "js/render/environment.js · drawInn / drawGarage / drawShop（map: town/outpost）"
       }
     },
     "city-tileset-16": {
@@ -496,14 +502,15 @@
         "stone"
       ],
       "commercial": true,
-      "importStatus": "validated",
-      "notes": "洞窟/地下掩体的候选替换瓦片，原生 16px 免缩放。",
+      "importStatus": "integrated",
+      "notes": "洞窟/地下掩体的候选替换瓦片，原生 16px 免缩放。 【已接入】16px 原生瓦片替换废矿坑道：土色地砖 (0,4~3,4/5,4)、石砖墙 (9,4/10,4/11,4)、火把 (5,2)、木门 (9,1)；保留 Z 矿洞入口叠层。",
       "validation": {
         "category": "洞窟",
-        "stage": "mockup-validated",
+        "stage": "integrated",
         "before": "test/visual/screens/asset-integration/before_programmatic_bunker.png",
         "after": "test/visual/screens/asset-integration/after_imported_cave_tilemap.png",
-        "note": "16px 图集 12×11，石墙/地板/楼梯/火把等要素齐全；可作地下掩体替换候选，需确认后走视觉回归。"
+        "note": "16px 图集 12×11，石墙/地板/楼梯/火把等要素齐全；可作地下掩体替换候选，需确认后走视觉回归。",
+        "target": "js/render/environment.js · buildMineImported（map: mine，主题改为 dungeon）"
       }
     },
     "factory-tileset-16": {
@@ -529,7 +536,12 @@
         "16px"
       ],
       "commercial": true,
-      "importStatus": "reviewed"
+      "importStatus": "integrated",
+      "validation": {
+        "stage": "integrated",
+        "target": "js/render/environment.js · buildFactoryImported（map: factory）"
+      },
+      "notes": "【已接入】16px 原生瓦片替换程序化工厂：暖色金属地板 (0,0/1,0)、斜纹通道 (2,0)、钢青警示墙 (0,1/2,1)、木箱/机器道具；保留原有 B 触发机器与 X 出口叠层。"
     },
     "battle-units-tileset": {
       "id": "battle-units-tileset",

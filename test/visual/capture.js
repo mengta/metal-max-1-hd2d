@@ -351,6 +351,12 @@ async function main() {
       if (ready) break;
       await sleep(100);
     }
+    // 等待导入素材预加载完成（保证截图使用导入皮肤）
+    for (let i = 0; i < 60; i++) {
+      const assetsReady = await cdp.evaluate('!!(window.IMPORTED_ASSETS && window.IMPORTED_ASSETS.isReady && window.IMPORTED_ASSETS.isReady())');
+      if (assetsReady) break;
+      await sleep(100);
+    }
     await cdp.evaluate('window.__advanceFrames(2)');
 
     const manifest = {};

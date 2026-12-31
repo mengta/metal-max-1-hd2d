@@ -312,7 +312,7 @@
     },
     mine: {
       name: "废矿坑道",
-      theme: "wild",
+      theme: "dungeon",
       rows: normalize(mineRows),
       spawn: { x: 10, y: 1 },
       transitions: [

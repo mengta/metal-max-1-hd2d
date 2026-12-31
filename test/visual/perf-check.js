@@ -74,6 +74,11 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       if (ready) break;
       await sleep(100);
     }
+    for (let i = 0; i < 60; i++) {
+      const assetsReady = await evaluate('!!(window.IMPORTED_ASSETS && window.IMPORTED_ASSETS.isReady && window.IMPORTED_ASSETS.isReady())');
+      if (assetsReady) break;
+      await sleep(100);
+    }
     const out = await evaluate(`(function(){
       var ctx = document.getElementById('game').getContext('2d');
       var res = {};

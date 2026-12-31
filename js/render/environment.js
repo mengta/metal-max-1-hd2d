@@ -63,6 +63,18 @@
     }
   }
 
+  /* 导入素材（Kenney CC0）访问助手：仅当预加载完成且皮肤开关为导入时返回图像 */
+  function importedImg(name) {
+    const IA = global.IMPORTED_ASSETS;
+    if (!IA || !IA.isReady || !IA.isReady() || !IA.enabled()) return null;
+    return IA.get(name);
+  }
+
+  function drawKenneyHouse(g, img, col, row, cols, rows, x, y) {
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, col * 16, row * 16, cols * 16, rows * 16, Math.round(x), Math.round(y), cols * 16, rows * 16);
+  }
+
   /* ---------- 画质档位 ---------- */
 
   function quality() {
@@ -364,6 +376,25 @@
   }
 
   function drawInn(g, cx, by, lights) {
+    // 导入素材：Kenney Tiny Town 房屋 A（cols0-2, rows4-7 = 48×64），仅在空间足够时使用
+    const kimg = importedImg('town');
+    if (kimg && by - 56 >= 0) {
+      const hx = Math.round(cx - 24), hy = Math.round(by - 56);
+      const bottom = by + 8;
+      groundShadow(g, cx + 6, bottom - 2, 28, 5, 0.28);
+      drawKenneyHouse(g, kimg, 0, 4, 3, 4, hx, hy);
+      // 招牌（床铺图标）叠加在墙面上
+      fill(g, cx - 12, hy + 36, 24, 8, '#232a2c');
+      fill(g, cx - 11, hy + 37, 22, 6, '#2f383b');
+      fill(g, cx - 8, hy + 40, 10, 1, '#e8dcc4');
+      fill(g, cx - 8, hy + 39, 3, 1, '#e8dcc4');
+      fill(g, cx + 3, hy + 38, 2, 3, '#c98d4b');
+      if (lights) {
+        lights.push({ x: cx - 15, y: hy + 46, radius: 30, color: '#ffbe66', intensity: 0.24, flicker: 0.04 });
+        lights.push({ x: cx, y: by - 6, radius: 24, color: '#ffb45c', intensity: 0.18, flicker: 0.03 });
+      }
+      return;
+    }
     const left = cx - 26, right = cx + 26;
     // 上沿夹紧：靠近地图上边界的驿站/据点客栈不被画布裁切
     const top = Math.max(0, by - 36);
@@ -442,6 +473,28 @@
   }
 
   function drawGarage(g, cx, by, lights) {
+    // 导入素材：Kenney Tiny Town 房屋 B（cols4-5, rows4-7 = 32×64）+ 扳手招牌/警示条/灯
+    const kimg = importedImg('town');
+    if (kimg && by - 64 >= 0) {
+      const hx = Math.round(cx - 16), hy = Math.round(by - 64);
+      groundShadow(g, cx + 5, by - 2, 22, 4, 0.30);
+      drawKenneyHouse(g, kimg, 4, 4, 2, 4, hx, hy);
+      // 扳手招牌
+      fill(g, cx - 14, hy + 34, 28, 9, '#20272a');
+      fill(g, cx - 13, hy + 35, 26, 7, '#2b3438');
+      fill(g, cx - 8, hy + 37, 9, 2, '#e8dcc4');
+      fill(g, cx - 10, hy + 36, 3, 4, '#e8dcc4');
+      fill(g, cx - 10, hy + 36, 1, 1, '#2b3438');
+      fill(g, cx + 3, hy + 37, 2, 4, '#e89a4a');
+      fill(g, cx + 5, hy + 38, 2, 2, '#e89a4a');
+      // 底部警示条
+      for (let i = 0; i < 6; i++) fill(g, hx + 4 + i * 5, by - 5, 3, 2, i & 1 ? '#2a241d' : '#c98d4b');
+      if (lights) {
+        lights.push({ x: cx - 12, y: hy + 44, radius: 30, color: '#ffbf6b', intensity: 0.24, flicker: 0.05 });
+        lights.push({ x: cx + 12, y: hy + 44, radius: 30, color: '#ffbf6b', intensity: 0.24, flicker: 0.05 });
+      }
+      return;
+    }
     const left = cx - 30, top = by - 36, right = cx + 30;
     // 场地硬化
     fill(g, left - 4, top + 16, right - left + 10, by - top + 4, '#77674f');
@@ -521,6 +574,26 @@
   }
 
   function drawShop(g, cx, by, lights) {
+    // 导入素材：Kenney Tiny Town 房屋 B + 条纹遮阳篷 + 金币招牌 + 地垫
+    const kimg = importedImg('town');
+    if (kimg && by - 64 >= 0) {
+      const hx = Math.round(cx - 16), hy = Math.round(by - 64);
+      groundShadow(g, cx + 5, by - 2, 22, 4, 0.28);
+      drawKenneyHouse(g, kimg, 4, 4, 2, 4, hx, hy);
+      // 遮阳篷（条纹）+ 金币招牌
+      for (let i = 0; i < 6; i++) fill(g, hx + 1 + i * 5, hy + 46, 4, 4, i & 1 ? '#a05a36' : '#d5c39a');
+      fill(g, hx + 1, hy + 45, 30, 1, '#3a2a18');
+      fill(g, hx + 1, hy + 50, 30, 1, 'rgba(0,0,0,.3)');
+      fill(g, cx - 10, hy + 34, 20, 8, '#22282a');
+      fill(g, cx - 9, hy + 35, 18, 6, '#2d3538');
+      fill(g, cx - 3, hy + 36, 6, 4, '#e89a4a');
+      fill(g, cx - 2, hy + 37, 4, 2, '#ffd98c');
+      // 门口地垫
+      fill(g, cx - 8, by - 4, 16, 4, '#7a4a2c');
+      fill(g, cx - 7, by - 3, 14, 1, '#c98d4b');
+      if (lights) lights.push({ x: cx - 12, y: hy + 44, radius: 32, color: '#ffc070', intensity: 0.24, flicker: 0.05 });
+      return;
+    }
     const left = cx - 24, right = cx + 24;
     const top = by - 38;
     // 投影
@@ -890,8 +963,17 @@
       }
       g.restore();
     }
+    let mainStyle = '#8d6e46';
+    const IA = global.IMPORTED_ASSETS;
+    if (IA && IA.isReady && IA.isReady() && IA.enabled()) {
+      const patTile = IA.getRoadPatternTile();
+      if (patTile) {
+        const pat = g.createPattern(patTile, 'repeat');
+        if (pat) mainStyle = pat;
+      }
+    }
     pass(16, 'rgba(80,58,34,.28)');
-    pass(12.6, '#8d6e46');
+    pass(12.6, mainStyle);
     pass(6, 'rgba(186,152,102,.10)');
     // 车辙与沙面颗粒（确定性散点，只落在沙路瓦片上）
     for (let my = 0; my < mh; my++) {
@@ -1712,6 +1794,214 @@
     return { canvas: c, cols: mw, rows: mh, theme: theme, lights: lights };
   }
 
+  /* ---------- 导入素材（Kenney CC0）：工厂 / 废矿坑道 ---------- */
+
+  function buildFactoryImported(mapId, map, theme) {
+    const rows = map.rows, mh = rows.length, mw = rows[0].length;
+    const w = mw * TILE, h = mh * TILE;
+    const c = makeCanvas(w, h);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const img = importedImg('factory');
+    const lights = [];
+    let seed = 331;
+    for (let i = 0; i < mapId.length; i++) seed = (seed * 41 + mapId.charCodeAt(i)) >>> 0;
+    function solid(x, y) {
+      if (x < 0 || y < 0 || y >= mh || x >= mw) return true;
+      return rows[y][x] === 'W' || rows[y][x] === '#';
+    }
+    // 1) 地板（暖色金属/水泥地板 0,0/1,0）与通道（斜纹走道 2,0）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        if (ch === 'W' || ch === '#') continue;
+        const x = mx * TILE, y = my * TILE;
+        const hv = hash2(mx, my, seed + 5);
+        if (ch === '.') {
+          g.drawImage(img, 2 * 16, 0 * 16, 16, 16, x, y, 16, 16);
+          fill(g, x, y, 16, 16, 'rgba(40,26,14,.14)');
+        } else {
+          const tc = hv > 0.82 ? 1 : 0;
+          g.drawImage(img, tc * 16, 0 * 16, 16, 16, x, y, 16, 16);
+          if (hv < 0.06) fill(g, x, y, 16, 16, 'rgba(30,20,12,.10)');
+        }
+      }
+    }
+    // 2) 墙体：顶面 (0,1)，面向通道的立面用带警示边的 (2,1)
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        if (ch !== 'W' && ch !== '#') continue;
+        const x = mx * TILE, y = my * TILE;
+        const openBelow = my + 1 < mh && !solid(mx, my + 1);
+        const openRight = mx + 1 < mw && !solid(mx + 1, my);
+        const openLeft = mx > 0 && !solid(mx - 1, my);
+        if (ch === '#') {
+          g.drawImage(img, 3 * 16, 0 * 16, 16, 16, x, y, 16, 16);
+        } else if (openBelow) {
+          g.drawImage(img, 2 * 16, 1 * 16, 16, 16, x, y, 16, 16);
+        } else {
+          g.drawImage(img, 0 * 16, 1 * 16, 16, 16, x, y, 16, 16);
+        }
+        if (openRight) fill(g, x + TILE - 3, y, 3, TILE, 'rgba(0,0,0,.30)');
+        if (openLeft) fill(g, x, y, 2, TILE, 'rgba(255,235,200,.07)');
+        if (openBelow && my + 1 < mh) fill(g, x, y + TILE, TILE, 3, 'rgba(0,0,0,.28)');
+      }
+    }
+    // 3) 工厂道具（木箱 / 机器 / 阀锥），确定性散布于通道
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== '.') continue;
+        if (solid(mx, my - 1)) continue;
+        const hv = hash2(mx, my, seed + 9);
+        if (hv <= 0.90) continue;
+        const x = mx * TILE, y = my * TILE;
+        const pick = Math.floor(hash2(mx, my, seed + 10) * 6);
+        fill(g, x + 2, y + 13, 12, 3, 'rgba(20,12,6,.32)');
+        let tc, tr;
+        if (pick === 0) { tc = 1; tr = 6; }
+        else if (pick === 1) { tc = 1; tr = 7; }
+        else if (pick === 2) { tc = 3; tr = 6; }
+        else if (pick === 3) { tc = 4; tr = 6; }
+        else if (pick === 4) { tc = 5; tr = 6; }
+        else { tc = 7; tr = 6; }
+        g.drawImage(img, tc * 16, tr * 16, 16, 16, x, y, 16, 16);
+      }
+    }
+    // 4) B 触发机器（沿用原程序化双子机 + 警示灯）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== 'B') continue;
+        const x = mx * TILE, y = my * TILE;
+        fill(g, x, y + 8, TILE, TILE, 'rgba(0,0,0,.35)');
+        fill(g, x + 1, y - 6, 14, 18, '#3c3226');
+        fill(g, x + 2, y - 5, 12, 4, '#5a4c38');
+        fill(g, x + 2, y - 1, 5, 9, '#8a4b2e');
+        fill(g, x + 9, y - 1, 5, 9, '#6b3a22');
+        fill(g, x + 3, y - 4, 2, 2, '#e89a4a');
+        fill(g, x + 11, y - 4, 2, 2, '#e89a4a');
+        fill(g, x + 4, y + 8, 8, 4, '#2d2620');
+        lights.push({ x: x + 8, y: y + 2, radius: 30, color: '#e8703a', intensity: 0.24, flicker: 0.14 });
+      }
+    }
+    // 5) 出口楼梯（沿用原青色台阶 + 光池）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== 'X') continue;
+        const cx = mx * TILE + 8, cy = my * TILE + 8;
+        fill(g, cx - 8, cy - 6, 16, 14, '#10171a');
+        fill(g, cx - 7, cy - 5, 14, 3, '#2d4a52');
+        fill(g, cx - 7, cy - 2, 14, 3, '#3a6470');
+        fill(g, cx - 7, cy + 1, 14, 3, '#4a7d8a');
+        fill(g, cx - 7, cy + 4, 14, 3, '#5a97a4');
+        lights.push({ x: cx, y: cy, radius: 34, color: '#7fd8e0', intensity: 0.30, flicker: 0.05 });
+      }
+    }
+    // 6) 顶灯
+    for (let lx = 3; lx < mw - 2; lx += 5) {
+      for (let ly = 2; ly < mh - 1; ly += 4) {
+        if (solid(lx, ly) || solid(lx, ly - 1)) continue;
+        const cx = lx * TILE + 8, cy = ly * TILE + 2;
+        fill(g, cx - 4, cy - 4, 8, 3, '#2d363a');
+        fill(g, cx - 3, cy - 2, 6, 2, '#ffe2a8');
+        lights.push({ x: cx, y: cy + 6, radius: 46, color: '#ffd489', intensity: 0.20, flicker: 0.03 });
+      }
+    }
+    // 整体压暗，贴近地牢氛围
+    fill(g, 0, 0, w, h, 'rgba(10,16,20,.16)');
+    return { canvas: c, cols: mw, rows: mh, theme: theme, lights: lights };
+  }
+
+  function buildMineImported(mapId, map, theme) {
+    const rows = map.rows, mh = rows.length, mw = rows[0].length;
+    const w = mw * TILE, h = mh * TILE;
+    const c = makeCanvas(w, h);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const img = importedImg('dungeon');
+    const lights = [];
+    let seed = 731;
+    for (let i = 0; i < mapId.length; i++) seed = (seed * 43 + mapId.charCodeAt(i)) >>> 0;
+    function solid(x, y) {
+      if (x < 0 || y < 0 || y >= mh || x >= mw) return true;
+      const ch = rows[y][x];
+      return ch === 'R' || ch === 'T' || ch === '#';
+    }
+    // 1) 土色地砖：五种 16px 地砖按坐标 hash 混合（与废土沙土色系协调）
+    const floors = [[0, 4], [1, 4], [2, 4], [3, 4], [5, 4]];
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (solid(mx, my)) continue;
+        const x = mx * TILE, y = my * TILE;
+        const f = floors[Math.floor(hash2(mx, my, seed + 3) * floors.length)];
+        g.drawImage(img, f[0] * 16, f[1] * 16, 16, 16, x, y, 16, 16);
+      }
+    }
+    // 2) 墙体：石砖墙面（R 用灰砖 (4,0)/(8,0)，T 用石垛 (8,4)）；底部投影
+    let torchCount = 0;
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        const ch = rows[my][mx];
+        if (ch !== 'R' && ch !== 'T' && ch !== '#') continue;
+        const x = mx * TILE, y = my * TILE;
+        const hv = hash2(mx, my, seed + 5);
+        if (ch === '#') {
+          g.drawImage(img, 5 * 16, 1 * 16, 16, 16, x, y, 16, 16);
+        } else if (hv > 0.90 && torchCount < 5 && my > 0 && !solid(mx, my - 1)) {
+          g.drawImage(img, 5 * 16, 2 * 16, 16, 16, x, y, 16, 16);
+          lights.push({ x: x + 8, y: y + 4, radius: 44, color: '#ffb45c', intensity: 0.32, flicker: 0.16 });
+          torchCount++;
+        } else if (ch === 'T') {
+          g.drawImage(img, 11 * 16, 4 * 16, 16, 16, x, y, 16, 16);
+        } else {
+          const wc = hv > 0.66 ? 11 : (hv > 0.33 ? 10 : 9);
+          g.drawImage(img, wc * 16, 4 * 16, 16, 16, x, y, 16, 16);
+        }
+        fill(g, x, y, TILE, 1, 'rgba(255,240,210,.10)');
+        fill(g, x, y + TILE - 2, TILE, 2, 'rgba(0,0,0,.26)');
+        if (my + 1 < mh && !solid(mx, my + 1)) fill(g, x, y + TILE, TILE, 3, 'rgba(0,0,0,.34)');
+      }
+    }
+    // 3) 少量地牢道具（木箱 / 陶罐），稀疏分布
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== '.') continue;
+        const hv = hash2(mx, my, seed + 20);
+        if (hv <= 0.965) continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1 && !near; dx++) {
+          const cc = rows[my + dy] ? rows[my + dy][mx + dx] : '';
+          if (cc === 'X' || cc === 'Z') near = true;
+        }
+        if (near) continue;
+        const x = mx * TILE, y = my * TILE;
+        fill(g, x + 2, y + 12, 12, 3, 'rgba(0,0,0,.30)');
+        g.drawImage(img, (hv > 0.982 ? 7 : 9) * 16, (hv > 0.982 ? 4 : 0) * 16, 16, 16, x, y, 16, 16);
+      }
+    }
+    // 4) 出口木门 + 冷光
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== 'X') continue;
+        const x = mx * TILE, y = my * TILE;
+        g.drawImage(img, 9 * 16, 1 * 16, 16, 16, x, y, 16, 16);
+        fill(g, x + 4, y + 4, 8, 2, 'rgba(127,183,184,.75)');
+        lights.push({ x: x + 8, y: y + 8, radius: 36, color: '#7fd8e0', intensity: 0.28, flicker: 0.05 });
+      }
+    }
+    // 5) Boss 触发点：沿用矿洞入口造型（支护架 + 洞内红光）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== 'Z') continue;
+        const cx = mx * TILE + 8;
+        const anchorY = Math.min(my * TILE + TILE, h) - 10;
+        drawMineVent(g, cx, anchorY, seed + 91, lights);
+      }
+    }
+    fill(g, 0, 0, w, h, 'rgba(6,10,12,.10)');
+    return { canvas: c, cols: mw, rows: mh, theme: theme, lights: lights };
+  }
+
   function buildBackdrop(theme) {
     const c = makeCanvas(VIEW_W, VIEW_H);
     const g = c.getContext('2d');
@@ -1792,12 +2082,22 @@
 
   /* ---------- 对外接口 ---------- */
 
+  function invalidateCache() {
+    Object.keys(groundCache).forEach(function (k) { delete groundCache[k]; });
+  }
+
   function getGround(mapId, map, theme) {
     if (theme === 'town' || theme === 'wild' || theme === 'dungeon') {
       const key = theme + '|' + mapId;
       if (!groundCache[key]) {
-        groundCache[key] = theme === 'town' ? buildTown(mapId, map, theme)
-          : (theme === 'wild' ? buildWild(mapId, map, theme) : buildDungeon(mapId, map, theme));
+        if (mapId === 'factory') {
+          groundCache[key] = importedImg('factory') ? buildFactoryImported(mapId, map, theme) : buildDungeon(mapId, map, theme);
+        } else if (mapId === 'mine') {
+          groundCache[key] = importedImg('dungeon') ? buildMineImported(mapId, map, theme) : buildWild(mapId, map, 'wild');
+        } else {
+          groundCache[key] = theme === 'town' ? buildTown(mapId, map, theme)
+            : (theme === 'wild' ? buildWild(mapId, map, theme) : buildDungeon(mapId, map, theme));
+        }
       }
       return groundCache[key];
     }
@@ -1817,6 +2117,7 @@
     quality: quality,
     getGround: getGround,
     getLights: getLights,
-    drawBackdrop: drawBackdrop
+    drawBackdrop: drawBackdrop,
+    invalidateCache: invalidateCache
   };
 })(window);

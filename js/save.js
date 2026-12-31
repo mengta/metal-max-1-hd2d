@@ -13,7 +13,8 @@
   // quality 为画质档位（low / medium / high），控制环境粒子 / 光照 / 后处理；旧档 / 缺失字段一律补齐，已有值保留
   const TOUCH_MODES = ['auto', 'on', 'off'];
   const QUALITY_MODES = ['low', 'medium', 'high'];
-  const DEFAULT_SETTINGS = { muted: false, volume: 0.8, touch: 'auto', quality: 'medium' };
+  const ASSET_SKINS = ['imported', 'classic'];
+  const DEFAULT_SETTINGS = { muted: false, volume: 0.8, touch: 'auto', quality: 'medium', assetsSkin: 'imported' };
 
   function normalizeSettings(input) {
     const out = clone(DEFAULT_SETTINGS);
@@ -24,6 +25,7 @@
       out.volume = Math.max(0, Math.min(1, v));
       out.touch = TOUCH_MODES.indexOf(input.touch) >= 0 ? input.touch : DEFAULT_SETTINGS.touch;
       out.quality = QUALITY_MODES.indexOf(input.quality) >= 0 ? input.quality : DEFAULT_SETTINGS.quality;
+      out.assetsSkin = ASSET_SKINS.indexOf(input.assetsSkin) >= 0 ? input.assetsSkin : DEFAULT_SETTINGS.assetsSkin;
     }
     return out;
   }
