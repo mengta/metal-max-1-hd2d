@@ -973,6 +973,16 @@
           fill(g, bx, by - 4, 4, 3, '#665f52');
           fill(g, bx, by - 4, 4, 1, '#857d6e');
         }
+        // 破洞（墙体空洞）与散落砖屑变体
+        if (h >= 8 && v3 > 0.8) {
+          const hx2 = x + 4 + Math.floor(v2 * 4);
+          fill(g, hx2, top + 3, 5, Math.min(4, h - 4), '#241f18');
+          fill(g, hx2, top + 3, 5, 1, 'rgba(0,0,0,.5)');
+          fill(g, hx2 - 1, top + 3, 1, Math.min(4, h - 4), 'rgba(0,0,0,.3)');
+        } else if (v3 > 0.55) {
+          fill(g, x + 3 + Math.floor(v2 * 5), by - 6, 2, 2, '#6d6558');
+          fill(g, x + 10 + Math.floor(v3 * 3), by - 5, 2, 1, '#7f7768');
+        }
       }
     }
   }
@@ -1298,6 +1308,20 @@
       fill(g, 36, railY - 26, 12, 3, '#5d4a30');
       fill(g, 248, railY - 26, 12, 3, '#5d4a30');
       drawMineCart(g, 128, railY);
+      // 碎石与散落矿渣（避开轨道行）
+      for (let my2 = 2; my2 < mh - 1; my2++) {
+        if (my2 >= 3 && my2 <= 5) continue;
+        for (let mx2 = 2; mx2 < mw - 2; mx2++) {
+          if (rows[my2][mx2] !== '.') continue;
+          const hv = hash2(mx2, my2, seed + 120);
+          if (hv > 0.94) {
+            drawStone(g, mx2 * TILE + 3, my2 * TILE + 9, seed + 121);
+          } else if (hv > 0.90) {
+            fill(g, mx2 * TILE + 4, my2 * TILE + 12, 3, 2, '#5b5347');
+            fill(g, mx2 * TILE + 8, my2 * TILE + 13, 2, 1, '#6d6557');
+          }
+        }
+      }
     }
 
     // 3.5) 干枯树（稀疏竖向地标，避开道路 / 出口 / 触发点）
@@ -1471,6 +1495,24 @@
           fill(g, x + 4, y + 8, 7, 2, 'rgba(20,16,12,.4)');
           if (hash2(x, y, seed + 4) > 0.6) fill(g, x + 6, y + 4, 2, 3, 'rgba(138,75,46,.4)');
         }
+        // 地面细节：金属格栅（工厂）或裂纹 / 碎石（掩体）
+        if (hash2(x, y, seed + 6) > 0.93) {
+          if (isFactory) {
+            fill(g, x + 3, y + 6, 9, 6, '#1a2126');
+            for (let gy = y + 7; gy < y + 11; gy += 2) fill(g, x + 4, gy, 7, 1, '#2e3a41');
+          } else {
+            let ccx = x + 3 + Math.floor(hash2(x, y, seed + 7) * 8);
+            for (let i = 0; i < 9; i++) {
+              fill(g, ccx, y + 3 + i, 1, 1, 'rgba(8,10,12,.55)');
+              if (i % 3 === 2) ccx += (hash2(x + i, y, seed + 8) > 0.5 ? 1 : -1);
+            }
+          }
+        }
+        if (hash2(x, y, seed + 9) > 0.9) {
+          fill(g, x + 5, y + 11, 2, 1, 'rgba(10,12,14,.6)');
+          fill(g, x + 9, y + 12, 3, 1, 'rgba(10,12,14,.5)');
+          fill(g, x + 3, y + 13, 1, 1, 'rgba(10,12,14,.5)');
+        }
       }
     }
 
@@ -1503,6 +1545,62 @@
       }
     }
 
+    // 2.5) 墙面细节：面板分块 / 警示条纹 / 管线与阀门（工厂），裂纹 / 石斑 / 污渍（掩体）
+    for (let my = 0; my < mh; my++) {
+      for (let mx = 0; mx < mw; mx++) {
+        if (rows[my][mx] !== 'W' && rows[my][mx] !== '#') continue;
+        if (!(my + 1 < mh && !solid(mx, my + 1))) continue;
+        const x = mx * TILE, y = my * TILE;
+        const faceY = y + 4, faceH = TILE - 4;
+        const v = hash2(mx, my, seed + 70);
+        if (isFactory) {
+          if (v < 0.30) {
+            // 面板分块：竖缝 + 缝边高光
+            fill(g, x + 5, faceY, 1, faceH, 'rgba(0,0,0,.42)');
+            fill(g, x + 6, faceY, 1, faceH, 'rgba(160,175,180,.12)');
+            fill(g, x + 11, faceY, 1, faceH, 'rgba(0,0,0,.42)');
+            fill(g, x + 12, faceY, 1, faceH, 'rgba(160,175,180,.10)');
+          } else if (v < 0.52) {
+            // 警示条纹段
+            for (let sx = 0; sx < TILE; sx += 4) {
+              fill(g, x + sx, faceY + 1, 2, 2, '#c98d4b');
+              fill(g, x + sx + 2, faceY + 1, 2, 2, '#2a241d');
+            }
+            fill(g, x, faceY + 4, TILE, 1, 'rgba(0,0,0,.35)');
+          } else if (v < 0.78) {
+            // 管线：横向双管 + 吊架 + 阀门
+            fill(g, x, faceY + 2, TILE, 2, '#3c4a52');
+            fill(g, x, faceY + 2, TILE, 1, '#5a6b74');
+            fill(g, x, faceY + 6, TILE, 1, '#2a3338');
+            for (let b = 2; b < TILE; b += 6) fill(g, x + b, faceY + 4, 2, 2, '#2a3338');
+            if (v > 0.62) {
+              fill(g, x + 6, faceY + 1, 4, 4, '#6e3a28');
+              fill(g, x + 7, faceY + 2, 2, 2, '#a04a32');
+            }
+          } else {
+            // 污渍垂痕
+            fill(g, x + 3, faceY + 2, 1, 8, 'rgba(90,70,50,.4)');
+            fill(g, x + 9, faceY + 4, 1, 6, 'rgba(90,70,50,.3)');
+          }
+        } else if (v < 0.42) {
+          // 混凝土裂纹（折线）
+          let ccx = x + 3 + Math.floor(hash2(mx, my, seed + 71) * 8);
+          for (let i = 0; i < 8; i++) {
+            fill(g, ccx, faceY + 1 + i, 1, 1, 'rgba(0,0,0,.5)');
+            if (i % 3 === 2) ccx += (hash2(mx + i * 3, my, seed + 72) > 0.5 ? 1 : -1);
+          }
+        } else if (v < 0.7) {
+          // 混凝土斑驳
+          fill(g, x + 2, faceY + 3, 5, 4, 'rgba(80,88,92,.5)');
+          fill(g, x + 8, faceY + 5, 4, 3, 'rgba(80,88,92,.4)');
+        } else if (v < 0.88) {
+          // 污渍垂痕
+          fill(g, x + 4, faceY + 2, 1, 7, 'rgba(60,50,40,.4)');
+          fill(g, x + 10, faceY + 4, 1, 5, 'rgba(60,50,40,.32)');
+        }
+      }
+    }
+
     // 3) 机器 / 货架 / 管线道具（B 机器、普通地板上的机柜）
     for (let my = 0; my < mh; my++) {
       for (let mx = 0; mx < mw; mx++) {
@@ -1520,24 +1618,45 @@
           fill(g, x + 4, y + 8, 8, 4, '#2d2620');
           lights.push({ x: x + 8, y: y + 2, radius: 30, color: '#e8703a', intensity: 0.24, flicker: 0.14 });
         } else if (ch === '.' && hash2(mx, my, seed + 9) > 0.93 && !solid(mx, my - 1)) {
-          // 普通通道上的机柜 / 油桶 / 板条箱
+          // 普通通道上的机柜 / 油桶 / 板条箱 / 管架 / 控制台
           const v = hash2(mx, my, seed + 10);
-          if (v > 0.72) {
+          if (v > 0.86) {
             fill(g, x + 2, y + 10, 12, 5, 'rgba(0,0,0,.3)');
             fill(g, x + 2, y + 1, 12, 10, isFactory ? '#3a4a52' : '#333f45');
             fill(g, x + 3, y + 2, 10, 2, 'rgba(170,185,190,.25)');
             fill(g, x + 4, y + 5, 8, 4, '#1d2428');
-            if (v > 0.9) { fill(g, x + 5, y + 6, 2, 2, '#7fb7b8'); fill(g, x + 9, y + 6, 2, 2, '#e89a4a'); }
-          } else if (v > 0.5) {
+            if (v > 0.94) { fill(g, x + 5, y + 6, 2, 2, '#7fb7b8'); fill(g, x + 9, y + 6, 2, 2, '#e89a4a'); }
+          } else if (v > 0.72) {
+            fill(g, x + 2, y + 10, 12, 5, 'rgba(0,0,0,.3)');
+            fill(g, x + 2, y + 1, 12, 10, isFactory ? '#31414a' : '#2c363d');
+            fill(g, x + 3, y + 2, 10, 1, 'rgba(170,185,190,.18)');
+            fill(g, x + 4, y + 5, 8, 4, '#1d2428');
+          } else if (v > 0.58) {
             fill(g, x + 3, y + 8, 5, 7, '#8a4b2e');
             fill(g, x + 3, y + 8, 5, 2, '#b5633c');
             fill(g, x + 3, y + 12, 5, 1, '#5c301c');
             fill(g, x + 9, y + 9, 4, 6, '#5e6b57');
             fill(g, x + 9, y + 9, 4, 1, '#7d8f77');
-          } else {
+          } else if (v > 0.44) {
             fill(g, x + 2, y + 9, 9, 6, '#6d5a34');
             fill(g, x + 2, y + 9, 9, 1, '#8d7748');
             fill(g, x + 6, y + 11, 1, 4, 'rgba(40,26,12,.5)');
+          } else if (v > 0.30) {
+            // 立式管架：三根竖管 + 顶部横梁
+            fill(g, x + 2, y + 9, 12, 3, 'rgba(0,0,0,.3)');
+            fill(g, x + 2, y + 1, 12, 1, '#2a3338');
+            for (let p2 = 0; p2 < 3; p2++) {
+              fill(g, x + 3 + p2 * 4, y + 1, 2, 9, '#3c4a52');
+              fill(g, x + 3 + p2 * 4, y + 1, 1, 9, '#5a6b74');
+            }
+          } else {
+            // 控制台：屏面 + 指示灯
+            fill(g, x + 2, y + 10, 12, 4, 'rgba(0,0,0,.3)');
+            fill(g, x + 2, y + 2, 12, 9, '#333f45');
+            fill(g, x + 3, y + 3, 6, 4, '#182024');
+            fill(g, x + 4, y + 4, 3, 2, '#4f8a8f');
+            fill(g, x + 10, y + 3, 2, 2, '#e89a4a');
+            fill(g, x + 10, y + 6, 2, 2, '#7fb7b8');
           }
         }
       }
