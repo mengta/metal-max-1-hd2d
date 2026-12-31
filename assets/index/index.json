@@ -1,0 +1,563 @@
+{
+  "schemaVersion": 1,
+  "byCategory": {
+    "tank": [
+      "tank-beige",
+      "tank-dark",
+      "tank-green",
+      "tank-red",
+      "tank-fuel-barrels"
+    ],
+    "desert": [
+      "desert-sand-ground",
+      "desert-dirt-ground",
+      "wild-road-tileset"
+    ],
+    "decoration": [
+      "decoration-tree-large"
+    ],
+    "building": [
+      "town-tileset-16",
+      "city-tileset-16"
+    ],
+    "cave": [
+      "dungeon-tileset-16"
+    ],
+    "factory": [
+      "factory-tileset-16"
+    ],
+    "character": [
+      "battle-units-tileset"
+    ]
+  },
+  "byTag": {
+    "tank": [
+      "tank-beige",
+      "tank-dark",
+      "tank-green",
+      "tank-red"
+    ],
+    "vehicle": [
+      "tank-beige",
+      "tank-dark",
+      "tank-green",
+      "tank-red"
+    ],
+    "military": [
+      "tank-beige",
+      "tank-dark",
+      "tank-green"
+    ],
+    "desert": [
+      "tank-beige",
+      "desert-sand-ground",
+      "desert-dirt-ground",
+      "wild-road-tileset"
+    ],
+    "olive": [
+      "tank-green"
+    ],
+    "enemy": [
+      "tank-red"
+    ],
+    "barrel": [
+      "tank-fuel-barrels"
+    ],
+    "obstacle": [
+      "tank-fuel-barrels"
+    ],
+    "decoration": [
+      "tank-fuel-barrels",
+      "decoration-tree-large"
+    ],
+    "sand": [
+      "desert-sand-ground"
+    ],
+    "ground": [
+      "desert-sand-ground",
+      "desert-dirt-ground",
+      "wild-road-tileset"
+    ],
+    "tileable": [
+      "desert-sand-ground",
+      "desert-dirt-ground"
+    ],
+    "seamless": [
+      "desert-sand-ground"
+    ],
+    "dirt": [
+      "desert-dirt-ground"
+    ],
+    "tree": [
+      "decoration-tree-large"
+    ],
+    "cover": [
+      "decoration-tree-large"
+    ],
+    "road": [
+      "wild-road-tileset"
+    ],
+    "tileset": [
+      "wild-road-tileset",
+      "town-tileset-16",
+      "city-tileset-16",
+      "dungeon-tileset-16",
+      "factory-tileset-16",
+      "battle-units-tileset"
+    ],
+    "urban": [
+      "wild-road-tileset"
+    ],
+    "town": [
+      "town-tileset-16"
+    ],
+    "building": [
+      "town-tileset-16",
+      "city-tileset-16"
+    ],
+    "house": [
+      "town-tileset-16"
+    ],
+    "16px": [
+      "town-tileset-16",
+      "city-tileset-16",
+      "dungeon-tileset-16",
+      "factory-tileset-16",
+      "battle-units-tileset"
+    ],
+    "city": [
+      "city-tileset-16"
+    ],
+    "cave": [
+      "dungeon-tileset-16"
+    ],
+    "dungeon": [
+      "dungeon-tileset-16"
+    ],
+    "stone": [
+      "dungeon-tileset-16"
+    ],
+    "factory": [
+      "factory-tileset-16"
+    ],
+    "industrial": [
+      "factory-tileset-16"
+    ],
+    "unit": [
+      "battle-units-tileset"
+    ],
+    "soldier": [
+      "battle-units-tileset"
+    ],
+    "character": [
+      "battle-units-tileset"
+    ]
+  },
+  "byLicense": {
+    "CC0-1.0": [
+      "tank-beige",
+      "tank-dark",
+      "tank-green",
+      "tank-red",
+      "tank-fuel-barrels",
+      "desert-sand-ground",
+      "desert-dirt-ground",
+      "decoration-tree-large",
+      "wild-road-tileset",
+      "town-tileset-16",
+      "city-tileset-16",
+      "dungeon-tileset-16",
+      "factory-tileset-16",
+      "battle-units-tileset"
+    ]
+  },
+  "byStatus": {
+    "reviewed": [
+      "tank-beige",
+      "tank-dark",
+      "tank-red",
+      "tank-fuel-barrels",
+      "desert-dirt-ground",
+      "decoration-tree-large",
+      "city-tileset-16",
+      "factory-tileset-16",
+      "battle-units-tileset"
+    ],
+    "validated": [
+      "tank-green",
+      "desert-sand-ground",
+      "wild-road-tileset",
+      "town-tileset-16",
+      "dungeon-tileset-16"
+    ]
+  },
+  "ids": {
+    "tank-beige": {
+      "id": "tank-beige",
+      "pack": "kenney-top-down-tanks",
+      "category": "tank",
+      "style": "top-down flat pixel",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Tanks/tankBeige.png",
+      "size": {
+        "w": 75,
+        "h": 70
+      },
+      "frames": [],
+      "variants": [
+        "tankBeige_outline.png（自带 1px 描边版）"
+      ],
+      "tags": [
+        "tank",
+        "vehicle",
+        "military",
+        "desert"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "炮管可旋转（坦克朝向由炮塔表达）；建议在 384×216 场景中按 0.5 倍最近邻降采样评估后再决定是否原尺寸使用。"
+    },
+    "tank-dark": {
+      "id": "tank-dark",
+      "pack": "kenney-top-down-tanks",
+      "category": "tank",
+      "style": "top-down flat pixel",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Tanks/tankBlack.png",
+      "size": {
+        "w": 75,
+        "h": 70
+      },
+      "frames": [],
+      "tags": [
+        "tank",
+        "vehicle",
+        "military"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "与 tankBeige 同构，适合做我方/敌方配色区分。"
+    },
+    "tank-green": {
+      "id": "tank-green",
+      "pack": "kenney-top-down-tanks",
+      "category": "tank",
+      "style": "top-down flat pixel",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Tanks/tankGreen.png",
+      "size": {
+        "w": 75,
+        "h": 70
+      },
+      "frames": [],
+      "tags": [
+        "tank",
+        "vehicle",
+        "military",
+        "olive"
+      ],
+      "commercial": true,
+      "importStatus": "validated",
+      "notes": "橄榄绿涂装，与现有自绘战车色系最接近，优先替换候选。",
+      "validation": {
+        "category": "坦克",
+        "stage": "mockup-validated",
+        "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
+        "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
+        "note": "0.5× 最近邻降采样后 37×35，机械结构清晰；替换现有自绘战车前需确认（现有自绘 3 底盘 26×18 更贴合 16px 瓦片）。"
+      }
+    },
+    "tank-red": {
+      "id": "tank-red",
+      "pack": "kenney-top-down-tanks",
+      "category": "tank",
+      "style": "top-down flat pixel",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Tanks/tankRed.png",
+      "size": {
+        "w": 75,
+        "h": 70
+      },
+      "frames": [],
+      "tags": [
+        "tank",
+        "vehicle",
+        "enemy"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "红色涂装，适合敌方 Boss 级战车。"
+    },
+    "tank-fuel-barrels": {
+      "id": "tank-fuel-barrels",
+      "pack": "kenney-top-down-tanks",
+      "category": "tank",
+      "style": "top-down flat pixel",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Tanks/barrelBlack.png",
+      "size": {
+        "w": 16,
+        "h": 50
+      },
+      "frames": [],
+      "variants": [
+        "barrelBeige/Blue/Green/Red（+ 各自 _outline）"
+      ],
+      "tags": [
+        "barrel",
+        "obstacle",
+        "decoration"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "油桶障碍物，可作场景装饰（对应现有车库油桶）。"
+    },
+    "desert-sand-ground": {
+      "id": "desert-sand-ground",
+      "pack": "kenney-top-down-tanks",
+      "category": "desert",
+      "style": "top-down seamless ground",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Environment/sand.png",
+      "size": {
+        "w": 128,
+        "h": 128
+      },
+      "frames": [],
+      "tags": [
+        "desert",
+        "sand",
+        "ground",
+        "tileable",
+        "seamless"
+      ],
+      "commercial": true,
+      "importStatus": "validated",
+      "notes": "无缝沙地 128×128，可直接平铺；128/16=8 倍于原生瓦片，铺贴无需缩放。",
+      "validation": {
+        "category": "荒漠",
+        "stage": "mockup-validated",
+        "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
+        "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
+        "note": "128×128 无缝平铺免缩放；与现有烘焙沙地纹理风格差异明显（更扁平卡通），建议作为可选主题而非直接替换。"
+      }
+    },
+    "desert-dirt-ground": {
+      "id": "desert-dirt-ground",
+      "pack": "kenney-top-down-tanks",
+      "category": "desert",
+      "style": "top-down seamless ground",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Environment/dirt.png",
+      "size": {
+        "w": 128,
+        "h": 128
+      },
+      "frames": [],
+      "tags": [
+        "desert",
+        "dirt",
+        "ground",
+        "tileable"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed"
+    },
+    "decoration-tree-large": {
+      "id": "decoration-tree-large",
+      "pack": "kenney-top-down-tanks",
+      "category": "decoration",
+      "style": "top-down",
+      "file": "assets/raw/kenney-top-down-tanks/PNG/Environment/treeLarge.png",
+      "size": {
+        "w": 98,
+        "h": 107
+      },
+      "frames": [],
+      "tags": [
+        "tree",
+        "decoration",
+        "cover"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "树冠遮挡类装饰（可表现 HD-2D 前景遮挡层）。"
+    },
+    "wild-road-tileset": {
+      "id": "wild-road-tileset",
+      "pack": "kenney-top-down-shooter",
+      "category": "desert",
+      "style": "top-down tileset",
+      "file": "assets/raw/kenney-top-down-shooter/PNG/Tiles/tile_05.png",
+      "size": {
+        "w": 64,
+        "h": 64
+      },
+      "tileset": {
+        "tileSize": 64,
+        "files": 524,
+        "layoutNote": "每文件单块 64×64；含公路/沙地/草地/斑马线等",
+        "nativeScale": "游戏 16px 瓦片的 4 倍，导入需按 4:1 最近邻降采样评估或作为大尺寸地标",
+        "representative": "assets/raw/kenney-top-down-shooter/PNG/Tiles/tile_05.png"
+      },
+      "tags": [
+        "road",
+        "desert",
+        "ground",
+        "tileset",
+        "urban"
+      ],
+      "commercial": true,
+      "importStatus": "validated",
+      "notes": "公路/土路瓦片族（共 524 块 64×64）；本条目以土路代表块 tile_05 作为预览与检索入口，完整目录见 assets/raw/kenney-top-down-shooter/PNG/Tiles/。游戏 16px 瓦片的 4 倍，导入须按 4:1 最近邻降采样评估。",
+      "validation": {
+        "category": "荒漠",
+        "stage": "mockup-validated",
+        "before": "test/visual/screens/asset-integration/before_programmatic_overworld.png",
+        "after": "test/visual/screens/asset-integration/after_imported_wild_tank.png",
+        "note": "tile_05 土路 64×64 原尺寸铺成横带；若入游戏需 4:1 最近邻降采样为 16px 后复查纹理。"
+      }
+    },
+    "town-tileset-16": {
+      "id": "town-tileset-16",
+      "pack": "kenney-tiny-town",
+      "category": "building",
+      "style": "top-down pixel 16px",
+      "file": "assets/raw/kenney-tiny-town/Tilemap/tilemap_packed.png",
+      "size": {
+        "w": 192,
+        "h": 176
+      },
+      "tileset": {
+        "tileSize": 16,
+        "columns": 12,
+        "rows": 11,
+        "layoutNote": "12×11 网格；建筑外墙/屋顶/门窗集中在右上区域，地面/道路在左下",
+        "individualTiles": "assets/raw/kenney-tiny-town/Tiles/（132 个单块 16×16）"
+      },
+      "tags": [
+        "town",
+        "building",
+        "house",
+        "tileset",
+        "16px"
+      ],
+      "commercial": true,
+      "importStatus": "validated",
+      "notes": "原生 16px，与游戏瓦片 1:1 匹配，可直接用于程序化建筑替换（需用户确认）。",
+      "validation": {
+        "category": "建筑",
+        "stage": "mockup-validated",
+        "before": "test/visual/screens/asset-integration/before_programmatic_town.png",
+        "after": "test/visual/screens/asset-integration/after_imported_town_tilemap.png",
+        "note": "16px 图集 12×11，1:1 匹配游戏瓦片尺寸；本 Mockup 仅展示图集内容，未做地图拼装替换。"
+      }
+    },
+    "city-tileset-16": {
+      "id": "city-tileset-16",
+      "pack": "kenney-tiny-city",
+      "category": "building",
+      "style": "top-down pixel 16px",
+      "file": "assets/raw/kenney-tiny-city/Tilemap/tilemap_packed.png",
+      "size": {
+        "w": 192,
+        "h": 176
+      },
+      "tileset": {
+        "tileSize": 16,
+        "columns": 12,
+        "rows": 11,
+        "individualTiles": "assets/raw/kenney-tiny-city/Tiles/（132 个）"
+      },
+      "tags": [
+        "city",
+        "building",
+        "tileset",
+        "16px"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed"
+    },
+    "dungeon-tileset-16": {
+      "id": "dungeon-tileset-16",
+      "pack": "kenney-tiny-dungeon",
+      "category": "cave",
+      "style": "top-down pixel 16px",
+      "file": "assets/raw/kenney-tiny-dungeon/Tilemap/tilemap_packed.png",
+      "size": {
+        "w": 192,
+        "h": 176
+      },
+      "tileset": {
+        "tileSize": 16,
+        "columns": 12,
+        "rows": 11,
+        "layoutNote": "石墙/地板/门/楼梯等地下城要素",
+        "individualTiles": "assets/raw/kenney-tiny-dungeon/Tiles/（132 个）"
+      },
+      "tags": [
+        "cave",
+        "dungeon",
+        "tileset",
+        "16px",
+        "stone"
+      ],
+      "commercial": true,
+      "importStatus": "validated",
+      "notes": "洞窟/地下掩体的候选替换瓦片，原生 16px 免缩放。",
+      "validation": {
+        "category": "洞窟",
+        "stage": "mockup-validated",
+        "before": "test/visual/screens/asset-integration/before_programmatic_bunker.png",
+        "after": "test/visual/screens/asset-integration/after_imported_cave_tilemap.png",
+        "note": "16px 图集 12×11，石墙/地板/楼梯/火把等要素齐全；可作地下掩体替换候选，需确认后走视觉回归。"
+      }
+    },
+    "factory-tileset-16": {
+      "id": "factory-tileset-16",
+      "pack": "kenney-tiny-factory",
+      "category": "factory",
+      "style": "top-down pixel 16px",
+      "file": "assets/raw/kenney-tiny-factory/Tilemap/tilemap_packed.png",
+      "size": {
+        "w": 192,
+        "h": 176
+      },
+      "tileset": {
+        "tileSize": 16,
+        "columns": 12,
+        "rows": 11,
+        "individualTiles": "assets/raw/kenney-tiny-factory/Tiles/（132 个）"
+      },
+      "tags": [
+        "factory",
+        "industrial",
+        "tileset",
+        "16px"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed"
+    },
+    "battle-units-tileset": {
+      "id": "battle-units-tileset",
+      "pack": "kenney-tiny-battle",
+      "category": "character",
+      "style": "top-down pixel 16px",
+      "file": "assets/raw/kenney-tiny-battle/Tilemap/tilemap_packed.png",
+      "size": {
+        "w": 288,
+        "h": 176
+      },
+      "tileset": {
+        "tileSize": 16,
+        "columns": 18,
+        "rows": 11,
+        "layoutNote": "含士兵单位（多色 2 帧行走）、建筑、卡车、飞机",
+        "individualTiles": "assets/raw/kenney-tiny-battle/Tiles/（198 个）"
+      },
+      "tags": [
+        "unit",
+        "soldier",
+        "character",
+        "tileset",
+        "16px"
+      ],
+      "commercial": true,
+      "importStatus": "reviewed",
+      "notes": "士兵单位含行走两帧，可演示 Sprite/Animation 配置生成。"
+    }
+  }
+}

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>素材接入前后对比 · Metal Max 1 HD-2D</title>
+<style>
+  body{background:#1b1f20;color:#e8dcc4;font-family:sans-serif;margin:20px}
+  h1{font-size:20px} h2{font-size:16px;color:#e8b25c;margin:18px 0 8px}
+  .grid{display:flex;gap:24px;flex-wrap:wrap}
+  .panel{border:1px solid #3d4647;border-radius:10px;padding:10px;background:#242a2b}
+  .panel h3{margin:0 0 8px;font-size:13px;color:#b3a88d}
+  canvas,img.scene{image-rendering:pixelated;width:768px;height:auto;display:block;border:1px solid #3d4647;border-radius:6px}
+  .lic{font-size:11px;color:#b3a88d;margin-top:6px}
+  .lic a{color:#e89a4a}
+</style>
+</head>
+<body>
+<h1>素材接入前后对比（Kenney CC0 · 预览 harness，未替换游戏资源）</h1>
+<p>"接入前" 为当前程序绘制画面（视觉回归基线截图）；"接入后" 为用导入素材（Kenney CC0）在相同 384×216 逻辑分辨率下组合的 Mockup，用于评估替换效果。正式替换游戏内素材需经确认并走视觉回归流程。</p>
+
+<h2>① 荒漠 / 坦克：接入前（程序绘制 风沙荒野）</h2>
+<div class="panel"><h3>当前渲染 · overworld</h3><img class="scene" src="/test/visual/screens/final/raw/overworld.png" alt="before overworld"></div>
+
+<h2>① 荒漠 / 坦克：接入后（Kenney 素材 Mockup）</h2>
+<div class="panel"><h3>导入素材组合 · sand.png 平铺 + road tile + tankGreen(0.5x 最近邻评估) + treeLarge</h3><canvas id="mock-wild" width="384" height="216"></canvas>
+<div class="lic">素材：Kenney Top-down Tanks / Top-down Shooter · <a href="https://kenney.nl/assets/top-down-tanks" rel="noopener">CC0 1.0</a>（允许商用，署名可选）</div></div>
+
+<h2>② 破旧城镇：接入前（程序绘制 边境小镇）</h2>
+<div class="panel"><h3>当前渲染 · town</h3><img class="scene" src="/test/visual/screens/final/raw/town.png" alt="before town"></div>
+
+<h2>② 破旧城镇：接入后（Kenney Tiny Town 图集 · 3x 最近邻展示）</h2>
+<div class="panel"><h3>tiny-town tilemap_packed（12×11 × 16px，原生 1:1）</h3><canvas id="mock-town" width="384" height="216"></canvas>
+<div class="lic">素材：Kenney Tiny Town · <a href="https://kenney.nl/assets/tiny-town" rel="noopener">CC0 1.0</a></div></div>
+
+<h2>③ 洞窟 / 地下设施：接入前（程序绘制 地下掩体）</h2>
+<div class="panel"><h3>当前渲染 · bunker</h3><img class="scene" src="/test/visual/screens/final/raw/bunker.png" alt="before bunker"></div>
+
+<h2>③ 洞窟：接入后（Kenney Tiny Dungeon 图集 · 3x 最近邻展示）</h2>
+<div class="panel"><h3>tiny-dungeon tilemap_packed（12×11 × 16px）</h3><canvas id="mock-cave" width="384" height="216"></canvas>
+<div class="lic">素材：Kenney Tiny Dungeon · <a href="https://kenney.nl/assets/tiny-dungeon" rel="noopener">CC0 1.0</a></div></div>
+
+<h2>④ 工厂：接入后（Kenney Tiny Factory 图集 · 3x）</h2>
+<div class="panel"><h3>tiny-factory tilemap_packed（12×11 × 16px）</h3><canvas id="mock-factory" width="384" height="216"></canvas>
+<div class="lic">素材：Kenney Tiny Factory · <a href="https://kenney.nl/assets/tiny-factory" rel="noopener">CC0 1.0</a></div></div>
+
+<script>
+'use strict';
+function load(src){ return new Promise(function(res, rej){ var i = new Image(); i.onload = function(){ res(i); }; i.onerror = rej; i.src = src; }); }
+
+Promise.all([
+  load('/assets/raw/kenney-top-down-tanks/PNG/Environment/sand.png'),
+  load('/assets/raw/kenney-top-down-shooter/PNG/Tiles/tile_05.png'),
+  load('/assets/filtered/tank/tankGreen.png'),
+  load('/assets/raw/kenney-top-down-tanks/PNG/Environment/treeLarge.png'),
+  load('/assets/raw/kenney-tiny-town/Tilemap/tilemap_packed.png'),
+  load('/assets/raw/kenney-tiny-dungeon/Tilemap/tilemap_packed.png'),
+  load('/assets/raw/kenney-tiny-factory/Tilemap/tilemap_packed.png'),
+  load('/assets/raw/kenney-top-down-tanks/PNG/Tanks/barrelBlack.png')
+]).then(function(assets){
+  var sand = assets[0], road = assets[1], tank = assets[2], tree = assets[3],
+      town = assets[4], dungeon = assets[5], factory = assets[6], barrel = assets[7];
+
+  // 荒漠 Mockup：沙地无缝平铺 + 土路瓦片带 + Kenney 坦克（0.5x 最近邻）+ 树/油桶
+  var wild = document.getElementById('mock-wild').getContext('2d');
+  wild.imageSmoothingEnabled = false;
+  for (var y = 0; y < 216; y += 128) for (var x = 0; x < 384; x += 128) wild.drawImage(sand, x, y, 128, 128);
+  for (var rx = 0; rx < 6; rx++) wild.drawImage(road, rx * 64, 76, 64, 64);
+  wild.drawImage(tank, 160, 84, Math.round(tank.width * 0.5), Math.round(tank.height * 0.5));
+  wild.drawImage(tree, 300, 96, Math.round(tree.width * 0.7), Math.round(tree.height * 0.7));
+  wild.drawImage(barrel, 96, 150, barrel.width, barrel.height);
+
+  function drawPacked(id, img, scale) {
+    var ctx = document.getElementById(id).getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#1b1f20'; ctx.fillRect(0, 0, 384, 216);
+    ctx.drawImage(img, 24, 24, img.width * scale, img.height * scale);
+    return ctx;
+  }
+  drawPacked('mock-town', town, 3);
+  drawPacked('mock-cave', dungeon, 3);
+  drawPacked('mock-factory', factory, 3);
+
+  window.__MOCK_READY__ = true;
+});
+</script>
+</body>
+</html>
