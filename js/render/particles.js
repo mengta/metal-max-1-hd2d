@@ -185,7 +185,8 @@
     ctx.restore();
   }
 
-  function update(dt) {
+  // 仅环境粒子（风沙/浮尘/炊烟）的推进；不含通用爆发池，供战斗场景独立调用
+  function updateAmbient(dt) {
     if (!(dt > 0)) return;
     const q = quality();
     // 风沙条带（屏幕空间，向左吹）
@@ -219,13 +220,28 @@
         if (m.y < -2) { m.y = VIEW_H + 2; m.x = (m.x * 1.37 + 53) % VIEW_W; }
       }
     }
-    // 通用爆发粒子
-    updateBurst(dt);
     // 低画质下避免保留未消费的环境粒子
     if (q === 'low') { streaks.length = 0; }
   }
 
+  function update(dt) {
+    updateAmbient(dt);
+    // 通用爆发粒子
+    updateBurst(dt);
+  }
+
+  // 仅环境粒子绘制（不含爆发池），供战斗背景使用；世界场景仍用 draw() 一并绘制
+  function drawAmbient(ctx, theme, camX, camY, time) {
+    drawAmbientBody(ctx, theme, camX, camY, time);
+  }
+
   function draw(ctx, theme, camX, camY, time) {
+    drawAmbientBody(ctx, theme, camX, camY, time);
+    // 通用爆发粒子（世界坐标 -> 屏幕坐标）
+    drawBurst(ctx, camX, camY);
+  }
+
+  function drawAmbientBody(ctx, theme, camX, camY, time) {
     if (theme === 'wild') {
       // 风沙条带
       if (streaks.length) {
@@ -279,15 +295,14 @@
         }
       }
     }
-
-    // 通用爆发粒子（世界坐标 -> 屏幕坐标）
-    drawBurst(ctx, camX, camY);
   }
 
   global.Particles = {
     configure: configure,
     update: update,
+    updateAmbient: updateAmbient,
     draw: draw,
+    drawAmbient: drawAmbient,
     burst: burst,
     updateBurst: updateBurst,
     drawBurst: drawBurst,
