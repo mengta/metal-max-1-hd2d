@@ -171,7 +171,7 @@
       const def = global.GAME_DATA.enemies[id];
       return { enemyDef: def, id: id, sprite: def.sprite, name: def.name,
         hp: def.hp, maxHp: def.hp, atk: def.atk, def: def.def,
-        flash: 0, shake: 0, dead: 0, gone: false, isEnemy: true };
+        flash: 0, shake: 0, lunge: 0, dead: 0, gone: false, isEnemy: true };
     });
     // 出战战车运行时标记（不写入存档的临时字段）：编队内未损坏战车进入战斗；后备车保持原样不参战
     Battle.tanks = tankUnits();
@@ -204,6 +204,8 @@
     Battle.endFx = null;
     Battle.fxSeq = 0;
     Battle.recoil = 0;
+    if (Battle.state && Battle.state.hunter) Battle.state.hunter.lunge = 0;
+    if (Battle.state && Battle.state.dog) Battle.state.dog.lunge = 0;
     if (global.Particles && global.Particles.clearBurst) global.Particles.clearBurst();
     Battle.active = true;
     pushLog("遭遇 " + Battle.enemies.map(function (e) { return e.name; }).join("、") + "！");
@@ -255,6 +257,8 @@
     defender.hp = Math.max(0, defender.hp - d);
     defender.flash = 0.28;
     defender.shake = 0.22;
+    // 攻击者前冲反馈（仅渲染层衰减计时；战车用炮座后座/弹道，不走此字段）
+    if (attacker && !attacker.isTank) attacker.lunge = 0.16;
     // 命中反馈：伤害数字 / 命中闪光 / 小范围粒子（纯视觉，不参与结算）
     const hitPos = defenderIsEnemy ? enemyCenter(defender) : partyPos(defender);
     if (hitPos) {
@@ -767,6 +771,7 @@
     Battle.enemies.forEach(function (e) {
       if (e.flash > 0) e.flash -= dt;
       if (e.shake > 0) e.shake -= dt;
+      if (e.lunge > 0) e.lunge = Math.max(0, e.lunge - dt);
       if (e.dead > 0) {
         e.dead -= dt;
         if (e.dead <= 0) { e.dead = 0; e.gone = true; }
@@ -775,8 +780,18 @@
     Battle.tanks.forEach(function (t) {
       if (t) { if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; }
     });
+    // 猎人/猎犬的受击闪白、震动与攻击前冲衰减（字段在 damage() 中设置）
+    [Battle.state.hunter, Battle.state.dog].forEach(function (m) {
+      if (m) {
+        if (m.flash > 0) m.flash -= dt;
+        if (m.shake > 0) m.shake -= dt;
+        if (m.lunge > 0) m.lunge = Math.max(0, m.lunge - dt);
+      }
+    });
     updateFx(dt);
     if (global.Particles && global.Particles.updateBurst) global.Particles.updateBurst(dt);
+    // 战斗背景的环境沙尘/浮尘（与爆发粒子池独立，不影响技能特效计时）
+    if (global.Particles && global.Particles.updateAmbient) global.Particles.updateAmbient(dt);
 
     if (Battle.phase === 'ending') {
       Battle.timer -= dt;
@@ -972,6 +987,32 @@
     }
     ctx.fillStyle = 'rgba(12,9,5,' + a + ')';
     ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 受击剪影闪白：按精灵 alpha 着色（SPRIS.tint 缓存），替代包围盒矩形
+  function drawFlashOverlay(ctx, sprite, x, y, scale, flip, flash) {
+    if (!sprite || !(flash > 0)) return;
+    const tinted = global.SPRITES.tint(sprite, '#fff4d0');
+    if (!tinted) return;
+    ctx.save();
+    ctx.globalAlpha = 0.5 * Math.min(1, flash / 0.28);
+    global.SPRITES.draw(ctx, tinted, x, y, scale, !!flip);
+    ctx.restore();
+  }
+
+  // 受击小幅震动（仅作用于绘制坐标，不改动任何状态/逻辑）
+  function hitShake(m, seed) {
+    if (!m || !(m.shake > 0)) return { x: 0, y: 0 };
+    return {
+      x: Math.round(Math.sin(m.shake * 58 + (seed || 0) * 1.7) * 2),
+      y: Math.round(Math.cos(m.shake * 44 + (seed || 0) * 0.9))
+    };
+  }
+
+  // 攻击命中瞬间的前冲量（0..max 像素，随 lunge 计时衰减）；纯表现，不影响结算
+  function lungeOffset(m, max) {
+    if (!m || !(m.lunge > 0)) return 0;
+    return Math.round((m.lunge / 0.16) * max);
   }
 
   /* ---------- 战斗视觉辅助（纯表现层） ---------- */
@@ -1423,6 +1464,12 @@
     const mapTheme = global.MAPS.get(st.map).theme;
     themeBg(ctx, mapTheme);
 
+    // 战斗背景环境粒子：荒野风沙 / 地牢浮尘；城镇炊烟位置与战斗背景不匹配，跳过
+    if (global.Particles && global.Particles.drawAmbient && mapTheme !== 'town') {
+      global.Particles.configure(mapTheme, st.map, global.MAPS.get(st.map));
+      global.Particles.drawAmbient(ctx, mapTheme, 0, 0, Battle.elapsed);
+    }
+
     const h = st.hunter, d = st.dog, t = st.tank;
     const hx = 64, hy = 104;
     const aboard = t.aboard && !t.broken;
@@ -1444,14 +1491,25 @@
       groundShadow(ctx, box.cx, ENEMY_GROUND - 1, Math.round(box.w * 0.30), Math.max(3, Math.round(box.scale * 1.2)), 0.28 * fade);
     });
 
-    // 我方精灵
+    // 我方精灵（受击震动 + 剪影闪白；位置反馈不影响战斗结算）
+    const tsh = hitShake(t, 1), hsh = hitShake(h, 2), dsh = hitShake(d, 3);
     if (aboard) {
-      SPRITES.draw(ctx, global.SPRITES.forTank(t.chassis), hx - 16 - (Battle.recoil > 0 ? 1 : 0), hy - 11, 3, false);
+      const tx = hx - 16 - (Battle.recoil > 0 ? 1 : 0) + tsh.x;
+      const ty = hy - 11 + tsh.y;
+      const tankSprite = global.SPRITES.forTank(t.chassis);
+      SPRITES.draw(ctx, tankSprite, tx, ty, 3, false);
+      drawFlashOverlay(ctx, tankSprite, tx, ty, 3, false, t.flash);
     } else {
-      SPRITES.draw(ctx, SPRITES.get('hunter'), hx - 3, hy - 3, 3, false);
+      const hx2 = hx - 3 + hsh.x + lungeOffset(h, 2), hy2 = hy - 3 + hsh.y;
+      const hunterSprite = SPRITES.get('hunter');
+      SPRITES.draw(ctx, hunterSprite, hx2, hy2, 3, false);
+      drawFlashOverlay(ctx, hunterSprite, hx2, hy2, 3, false, h.flash);
     }
     if (d.hp > 0) {
-      SPRITES.draw(ctx, SPRITES.get('dog'), 20, hy + 26, 2, false);
+      const dx2 = 20 + dsh.x + lungeOffset(d, 1), dy2 = hy + 26 + dsh.y;
+      const dogSprite = SPRITES.get('dog');
+      SPRITES.draw(ctx, dogSprite, dx2, dy2, 2, false);
+      drawFlashOverlay(ctx, dogSprite, dx2, dy2, 2, false, d.flash);
     }
 
     // 敌方精灵（1~4 个自适应站位，不重叠）
@@ -1464,15 +1522,19 @@
       const sink = (e.hp <= 0 && e.dead > 0) ? Math.round((1 - fade) * 8) : 0;
       const shakeX = e.shake > 0 ? Math.round(Math.sin(e.shake * 55 + i * 1.3) * 2) : 0;
       const shakeY = e.shake > 0 ? Math.round(Math.cos(e.shake * 42 + i * 0.9)) : 0;
+      // 待机呼吸：存活敌人 1px 上下浮动，死亡下沉时关闭
+      const idleY = e.hp > 0 ? Math.round(Math.sin(Battle.elapsed * 2.3 + i * 1.9) * 1) : 0;
+      // 攻击前冲：敌人朝左（玩家方向），与受击震动叠加
+      const ex = box.drawX + shakeX - lungeOffset(e, 2);
+      const ey = box.drawY + shakeY + sink + idleY;
       ctx.save();
       ctx.globalAlpha = fade;
-      SPRITES.draw(ctx, sp, box.drawX + shakeX, box.drawY + shakeY + sink, box.scale, true);
-      if (e.flash > 0 && e.hp > 0) {
-        ctx.globalAlpha = 0.42 * Math.min(1, e.flash / 0.28);
-        ctx.fillStyle = '#fff4d0';
-        ctx.fillRect(box.drawX + shakeX, box.drawY + shakeY, box.w, box.h);
-      }
+      SPRITES.draw(ctx, sp, ex, ey, box.scale, true);
       ctx.restore();
+      // 受击闪白：按精灵轮廓着色（不再用包围盒矩形），与震动/下沉叠加
+      if (e.flash > 0 && e.hp > 0) {
+        drawFlashOverlay(ctx, sp, ex, ey, box.scale, true, e.flash);
+      }
     });
 
     // 特效：炮口闪光 / 弹体 / 命中闪光 / 爆炸 / 命中环 / 治疗
