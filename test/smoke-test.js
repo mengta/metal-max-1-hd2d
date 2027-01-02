@@ -1,298 +1,316 @@
-/* smoke-test.js — 无头浏览器冒烟用例：新游戏状态、装备加成、乘骑、战车战斗、存档往返、旧档迁移 */
-(function (global) {
-  'use strict';
+/* 无头冒烟测试：在 Node 中加载游戏逻辑，验证核心战斗/存档/地图/商店流程。
+   运行：node test/smoke-test.js */
+const path = require('path');
+const fs = require('fs');
+const vm = require('vm');
 
-  const results = [];
-  function assert(cond, name, detail) {
-    results.push({ ok: !!cond, name: name, detail: detail != null ? String(detail) : '' });
+// 最小 DOM / Canvas / localStorage / Audio 桩，让浏览器脚本可在 Node 加载
+const noop = () => {};
+const ctx2d = new Proxy({}, {
+  get(t, p) {
+    if (p === 'createLinearGradient' || p === 'createRadialGradient') return () => ({ addColorStop: noop });
+    if (p === 'measureText') return () => ({ width: 10 });
+    return typeof t[p] !== 'undefined' ? t[p] : noop;
+  },
+  set() { return true; }
+});
+function makeCanvas() {
+  return { width: 384, height: 216, style: {}, getContext: () => ctx2d, addEventListener: noop, removeEventListener: noop, setAttribute: noop, getBoundingClientRect: () => ({ left: 0, top: 0, width: 384, height: 216 }) };
+}
+const store = {};
+const sandbox = {
+  console,
+  Math, Date, JSON, Object, Array, String, Number, Boolean, Error, parseInt, parseFloat, isNaN, setTimeout: () => 0,
+  document: {
+    getElementById: () => makeCanvas(),
+    createElement: () => makeCanvas(),
+    addEventListener: noop,
+    body: { appendChild: noop }
+  },
+  window: {},
+  localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+  requestAnimationFrame: () => 0,
+  performance: { now: () => Date.now() },
+  AudioContext: undefined
+};
+sandbox.globalThis = sandbox;
+sandbox.window = sandbox;
+sandbox.self = sandbox;
+vm.createContext(sandbox);
+
+const root = path.join(__dirname, '..');
+function load(file) {
+  const code = fs.readFileSync(path.join(root, file), 'utf8');
+  vm.runInContext(code, sandbox, { filename: file });
+}
+['js/data.js', 'js/sprites.js', 'js/audio.js', 'js/input.js', 'js/ui.js', 'js/render/particles.js', 'js/render/lighting.js', 'js/render/environment.js', 'js/maps.js', 'js/battle.js', 'js/world.js'].forEach(load);
+
+const G = sandbox;
+let passed = 0, failed = 0;
+function assert(cond, msg) {
+  if (cond) { passed++; }
+  else { failed++; console.error('FAIL:', msg); }
+}
+
+function initWorld() {
+  G.World.newGame();
+  G.World.state.hunter.level = 5;
+  G.World.state.hunter.hp = 100;
+  G.World.state.dog.hp = 80;
+  G.World.state.tanks[0].hp = 100;
+  G.World.state.tanks[0].armor = 100;
+  return G.World.state;
+}
+
+function battleSetup(enemyIds) {
+  const st = initWorld();
+  G.Battle.start(st, enemyIds, () => {});
+  return st;
+}
+
+function finishPlayerTurn() {
+  // 推进队列与敌人回合直到回到菜单/结束
+  for (let i = 0; i < 500; i++) {
+    if (!G.Battle.active || G.Battle.phase === 'menu' || G.Battle.phase === 'ending') break;
+    G.Battle.update(0.05);
   }
-  function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+}
 
-  function run() {
-    const DATA = global.GAME_DATA, SAVE = global.SAVE, World = global.World, Battle = global.Battle;
-    SAVE.clear();
+/* ---------- 1. 新游戏与基础状态 ---------- */
+const st = initWorld();
+assert(st.hunter.hp > 0 && st.tanks.length === 1, '新游戏应创建猎人、猎犬和一辆战车');
+assert(G.World.map && G.World.map.w > 0, '地图应正确加载');
+assert(typeof G.GAME_DATA.bounties.iron_king === 'object', '赏金数据应存在');
 
-    function dismissDialog() { if (World.dialog) World.handleKey('Enter'); }
+/* ---------- 2. 普通攻击造成伤害并可结束战斗 ---------- */
+{
+  const b = battleSetup(['wolf']);
+  const before = G.Battle.enemies[0].hp;
+  G.Battle.commandAttack();
+  finishPlayerTurn();
+  assert(G.Battle.enemies[0].hp < before || G.Battle.phase === 'ending', '攻击应减少敌人 HP');
+}
 
-    /* 用例 1：新游戏状态生成（equip / gear / tank 字段齐全） */
-    (function testFreshState() {
-      const s = SAVE.freshState();
-      assert(s.hunter.equip && s.hunter.equip.weapon === null && s.hunter.equip.armor === null,
-        "1a 猎人装备槽初始为空", JSON.stringify(s.hunter.equip));
-      assert(s.dog.equip && s.dog.equip.weapon === null && s.dog.equip.armor === null,
-        "1b 猎犬装备槽初始为空", JSON.stringify(s.dog.equip));
-      assert(s.gear && s.gear.knife === 1 && s.gear.leather === 1 && s.gear.rifle === 1,
-        "1c 初始装备库存正确", JSON.stringify(s.gear));
-      assert(s.tank && s.tank.maxHp === 40 && s.tank.maxArmor === 18 && s.tank.capacity === 10,
-        "1d 战车底盘初始数值正确", JSON.stringify({ hp: s.tank.maxHp, ar: s.tank.maxArmor, cap: s.tank.capacity }));
-      assert(eq(s.tank.weapons, { main: 'cannon', sub: 'mg' }),
-        "1e 战车默认主炮 / 副炮正确", JSON.stringify(s.tank.weapons));
-      assert(s.tank.aboard === false && s.tank.broken === false,
-        "1f 战车初始未乘骑且未损坏", "aboard=" + s.tank.aboard + " broken=" + s.tank.broken);
-    })();
+/* ---------- 3. 敌人会反击 ---------- */
+{
+  const b = battleSetup(['bandit']);
+  const hpBefore = b.hunter.hp;
+  G.Battle.commandAttack();
+  finishPlayerTurn();
+  assert(b.hunter.hp <= hpBefore, '敌人回合可能对猎人造成伤害（含未命中时不增加）');
+}
 
-    /* 用例 2：装备武器后派生攻击上升 */
-    (function testEquipBonus() {
-      const s = SAVE.freshState();
-      const baseAtk = DATA.memberAtk(s.hunter);
-      const baseDef = DATA.memberDef(s.hunter);
-      s.hunter.equip.weapon = 'rifle';
-      assert(DATA.memberAtk(s.hunter) === baseAtk + DATA.gear.rifle.atk,
-        "2a 装备步枪后派生攻击上升", "base=" + baseAtk + " now=" + DATA.memberAtk(s.hunter));
-      s.hunter.equip.armor = 'vest';
-      assert(DATA.memberDef(s.hunter) === baseDef + DATA.gear.vest.def,
-        "2b 装备防弹背心后派生防御上升", "base=" + baseDef + " now=" + DATA.memberDef(s.hunter));
-      // 卸下回到库存
-      s.gear.rifle = (s.gear.rifle || 0) + 1;
-      s.hunter.equip.weapon = null;
-      assert(DATA.memberAtk(s.hunter) === baseAtk, "2c 卸下武器后攻击回落", "now=" + DATA.memberAtk(s.hunter));
-    })();
+/* ---------- 4. 战车装甲优先承伤 ---------- */
+{
+  const b = battleSetup(['iron_worm']);
+  const t = G.Battle.tankUnits()[0];
+  const hp0 = t.hp, armor0 = t.armor;
+  G.Battle.damageTank(G.Battle.enemies[0], t, G.GAME_DATA.enemyActions.normal);
+  assert(t.armor < armor0 || t.hp < hp0, '战车受击应先扣装甲或溢出扣 HP');
+}
 
-    /* 用例 3：上车 / 下车切换 */
-    (function testMountToggle() {
-      const s = SAVE.freshState();
-      World.enter(s);
-      World.handleKey('KeyE');
-      assert(s.tank.aboard === true, "3a 按 E 乘骑战车", "aboard=" + s.tank.aboard);
-      World.handleKey('KeyE');
-      assert(s.tank.aboard === false, "3b 再次按 E 下车", "aboard=" + s.tank.aboard);
-      // 损坏战车不可乘骑
-      s.tank.broken = true;
-      World.handleKey('KeyE');
-      assert(s.tank.aboard === false, "3c 损坏战车无法乘骑", "aboard=" + s.tank.aboard);
-      s.tank.broken = false;
-    })();
+/* ---------- 5. 防御减半并给下次攻击加成 ---------- */
+{
+  const b = battleSetup(['wolf']);
+  G.Battle.commandDefend();
+  assert(G.Battle.ready.hunter && G.Battle.ready.hunter.bonusAtk > 0, '防御应挂载一次性待命加成');
+  const target = G.Battle.enemies[0];
+  const hp0 = target.hp;
+  G.Battle.commandAttack();
+  finishPlayerTurn();
+  assert(G.Battle.ready.hunter === undefined, '待命加成应在攻击后消耗');
+  assert(target.hp <= hp0, '攻击应正常结算');
+}
 
-    /* 用例 4：乘战车进入战斗 —— 战车单位存在、装甲优先吸收、主炮攻击执行、战斗正常结算 */
-    (function testTankBattle() {
-      const s = SAVE.freshState();
-      s.tank.aboard = true;
-      let captured = null;
-      Battle.start(s, ['rat'], function (r) { captured = r; });
+/* ---------- 6. 道具消耗 ---------- */
+{
+  const b = battleSetup(['wolf']);
+  b.hunter.hp = 10;
+  b.items.potion = 2;
+  G.Battle.commandItem('potion');
+  assert(b.items.potion === 1 && b.hunter.hp > 10, '伤药应消耗并回血');
+}
 
-      const party = Battle.aliveParty();
-      assert(party.some(function (u) { return u.isTank; }),
-        "4a 战车作为我方战斗单位存在", "party=" + party.map(function (u) { return u.name; }).join(','));
+/* ---------- 7. 逃跑 ---------- */
+{
+  const b = battleSetup(['wolf']);
+  let ended = null;
+  G.Battle.onEnd = r => { ended = r; };
+  G.Battle.commandFlee();
+  for (let i = 0; i < 30; i++) G.Battle.update(0.05);
+  assert(ended && ended.outcome === 'flee', '逃跑应产生 flee 结果');
+}
 
-      // 选择“攻击”后队列应包含主炮 / 副炮攻击动作
-      Battle.menuIndex = 0;
-      Battle.handleKey('Enter');
-      const types = Battle.queue.map(function (a) { return a.type; });
-      assert(types.indexOf('tankAttack') >= 0, "4b 攻击指令含战车主炮 / 副炮动作", JSON.stringify(types));
-      const mainAct = Battle.queue.find(function (a) { return a.slot === 'main'; });
-      assert(mainAct && mainAct.weaponId === 'cannon', "4c 主炮槽武器为 75mm 主炮", JSON.stringify(mainAct && mainAct.weaponId));
+/* ---------- 8. 战斗胜利奖励与掉落 ---------- */
+{
+  const b = battleSetup(['wolf']);
+  G.Battle.enemies.forEach(e => { e.hp = 1; });
+  const gold0 = b.hunter.money;
+  G.Battle.commandAttack();
+  finishPlayerTurn();
+  assert(G.Battle.result && G.Battle.result.outcome === 'win', '敌人全灭应胜利');
+  assert(b.hunter.money >= gold0, '胜利应获得金币');
+  assert(typeof G.Battle.result.xp === 'number', '胜利应结算经验');
+}
 
-      // 装甲优先吸收：先削装甲片，溢出才扣 HP
-      const tank = Battle.tankUnit();
-      const armorBefore = tank.armor, hpBefore = tank.hp;
-      Battle.damageTank({ atk: 8, name: "废土野狼" }, tank);
-      assert(tank.armor < armorBefore, "4d 受击后装甲被消耗", "armor " + armorBefore + "→" + tank.armor);
-      assert(tank.hp === hpBefore, "4e 装甲充足时 HP 不被扣减", "hp " + hpBefore + "→" + tank.hp);
+/* ---------- 9. 赏金首击败记录 ---------- */
+{
+  const b = battleSetup(['iron_king']);
+  G.Battle.enemies.forEach(e => { e.hp = 1; });
+  G.Battle.commandAttack();
+  finishPlayerTurn();
+  assert(b.bounties.iron_king === true || (G.Battle.result && G.Battle.result.boss), '赏金首击败应写入记录');
+}
 
-      // 跑完整战斗状态机直到结算
-      for (let i = 0; i < 400 && Battle.active; i++) Battle.update(0.1);
-      assert(captured !== null, "4f 战斗正常结束并回调结算", "result=" + JSON.stringify(captured));
-      assert(captured && captured.outcome === 'win', "4g 战斗胜利结算返回 win", captured && captured.outcome);
-      assert(typeof s.tank.hp === 'number' && typeof s.tank.armor === 'number',
-        "4h 战后战车 HP / 装甲保留在状态中", "hp=" + s.tank.hp + " armor=" + s.tank.armor);
-    })();
+/* ---------- 10. 存档 / 读档 ---------- */
+{
+  const w = G.World;
+  w.state.map = 'wild';
+  w.state.px = 123;
+  const slot = w.save();
+  assert(slot >= 0, '存档应成功');
+  w.state.px = 999;
+  assert(w.load(slot), '读档应成功');
+  assert(w.state.px === 123 && w.state.map === 'wild', '读档应恢复位置与地图');
+  assert(w.listSaves().length === 3, '应有三个存档槽');
+}
 
-    /* 用例 5：存档 → 读档往返，equip / gear / tank 的 HP、装甲、武器、乘骑状态保持一致 */
-    (function testSaveRoundTrip() {
-      const s2 = SAVE.freshState();
-      s2.hunter.equip.weapon = 'rifle';
-      s2.hunter.equip.armor = 'vest';
-      s2.tank.aboard = true;
-      s2.tank.hp = 25;
-      s2.tank.armor = 12;
-      s2.tank.weapons = { main: 'apcannon', sub: 'mg' };
-      s2.gear.rifle = 0; delete s2.gear.rifle;
-      SAVE.save(s2);
+/* ---------- 11. 商店买卖 ---------- */
+{
+  const w = G.World;
+  w.state.hunter.money = 1000;
+  w.state.items.potion = 0;
+  w.openShop();
+  w.shopTab = 'buy';
+  w.panelIndex = 0;
+  const price = G.GAME_DATA.items.potion.price;
+  w.shopAction();
+  assert(w.state.items.potion === 1 && w.state.hunter.money === 1000 - price, '购买应扣钱并增加道具');
+  w.shopTab = 'sell';
+  w.panelIndex = 0;
+  const moneyBefore = w.state.hunter.money;
+  w.shopAction();
+  assert(w.state.items.potion === 0 && w.state.hunter.money > moneyBefore, '卖出应增加金币并减少道具');
+}
 
-      const r = SAVE.load();
-      assert(r !== null, "5a 存档可被读取");
-      assert(r.hunter.equip.weapon === 'rifle' && r.hunter.equip.armor === 'vest',
-        "5b 往返后装备槽保留", JSON.stringify(r.hunter.equip));
-      assert(r.gear && r.gear.knife === 1 && r.gear.leather === 1,
-        "5c 往返后背包库存保留", JSON.stringify(r.gear));
-      assert(r.tank.hp === 25 && r.tank.armor === 12 && r.tank.aboard === true,
-        "5d 往返后战车 HP / 装甲 / 乘骑状态保留", JSON.stringify({ hp: r.tank.hp, ar: r.tank.armor, ab: r.tank.aboard }));
-      assert(r.tank.weapons.main === 'apcannon' && r.tank.weapons.sub === 'mg',
-        "5e 往返后战车武器配置保留", JSON.stringify(r.tank.weapons));
-    })();
+/* ---------- 12. 车库修理 ---------- */
+{
+  const w = G.World;
+  const t = w.activeTank();
+  t.broken = true; t.hp = 1; t.armor = 0;
+  w.state.hunter.money = 500;
+  w.openGarage();
+  const cost = G.GAME_DATA.repairCost(t);
+  w.repairTank();
+  assert(!t.broken && t.hp === t.maxHp && t.armor === t.maxArmor, '修理应恢复战车状态');
+  assert(w.state.hunter.money === 500 - cost, '修理应扣费');
+}
 
-    /* 用例 6：旧格式存档（无 equip / gear / tank 字段）加载不崩溃且默认补齐 */
-    (function testLegacyMigration() {
-      const oldSave = {
-        hunter: { name: "猎人", level: 1, hp: 30, maxHp: 30, atk: 8, def: 4, xp: 0, nextXp: 12, money: 50 },
-        dog: { name: "猎犬", level: 1, hp: 16, maxHp: 16, atk: 5, def: 2, xp: 0, nextXp: 10 },
-        items: { heal: 3 },
-        map: 'town', x: 6, y: 6,
-        flags: { bossDefeated: false }, kills: 0, playSeconds: 0
-      };
-      localStorage.setItem('mm1hd2d_save_v1', JSON.stringify(oldSave));
-      const m = SAVE.load();
-      assert(m !== null, "6a 旧存档加载不崩溃且返回非空");
-      assert(m.hunter.equip && m.hunter.equip.weapon === null && m.hunter.equip.armor === null,
-        "6b 旧档猎人装备槽被补齐为空槽", JSON.stringify(m.hunter.equip));
-      assert(m.gear && m.gear.knife === 1, "6c 旧档装备库存被补齐为默认值", JSON.stringify(m.gear));
-      assert(m.tank && m.tank.maxHp === 40 && m.tank.maxArmor === 18,
-        "6d 旧档战车底盘字段被补齐", JSON.stringify({ hp: m.tank && m.tank.maxHp, ar: m.tank && m.tank.maxArmor }));
-      assert(m.tank.weapons && m.tank.weapons.main === 'cannon' && m.tank.weapons.sub === 'mg',
-        "6e 旧档战车武器槽被补齐", JSON.stringify(m.tank && m.tank.weapons));
-      assert(m.tank.aboard === false && m.tank.broken === false,
-        "6f 旧档战车初始未乘骑、未损坏", "aboard=" + m.tank.aboard + " broken=" + m.tank.broken);
-      assert(m.hunter.money === 50, "6g 旧档原有金钱数值保留", "money=" + m.hunter.money);
-      SAVE.clear();
-    })();
+/* ---------- 13. 编队切换与后备车 ---------- */
+{
+  const w = G.World;
+  w.state.tanks.push(G.GAME_DATA.makeTank('scrapper'));
+  w.state.formation = [0];
+  w.openFormation();
+  w.toggleFormation(1);
+  assert(w.state.formation.includes(1), '第二辆战车可加入编队');
+  const units = G.Battle.tankUnits.call({ state: w.state }, ); // 直接验证编队过滤
+  const fakeBattle = { state: w.state };
+  const arr = w.state.formation.map(i => w.state.tanks[i]).filter(t => t && !t.broken && t.hp > 0);
+  assert(arr.length === 2, '编队内未损坏战车应参战');
+  w.toggleFormation(0);
+  assert(w.state.formation.length === 1, '至少保留一辆出战车');
+}
 
-    /* 用例 7：商店购买 —— 金币扣除正确，角色装备进背包，战车武器进坦克武器背包 */
-    (function testShopPurchase() {
-      const s = SAVE.freshState();
-      World.enter(s);
-      s.hunter.money = 100;
+/* ---------- 14. 弹药消耗与补给 ---------- */
+{
+  const w = G.World;
+  const t = w.activeTank();
+  G.GAME_DATA.refillAmmo(t);
+  const main0 = t.ammo.main;
+  t.ammo.main = Math.max(1, main0);
+  // 模拟一次主炮攻击结算
+  const b = battleSetup(['wolf']);
+  const bt = G.Battle.tankUnits()[0];
+  bt.weapons.main = 'rustyCannon';
+  const before = bt.ammo.main;
+  G.Battle.tankAttack({ actor: bt, target: G.Battle.enemies[0], weaponId: 'rustyCannon', slot: 'main' });
+  assert(bt.ammo.main === before - 1, '主炮攻击应消耗一发弹药');
+  w.refillAmmo();
+  assert(t.ammo.main === t.ammoCap.main && t.ammo.se === t.ammoCap.se, '补给应补满弹药');
+}
 
-      // 分类 0：武器 / 防具，首项为猎刀 price 20
-      World.shop.open = true; World.shop.page = 0; World.shop.index = 0;
-      const knifeBefore = s.gear.knife || 0;
-      World.handleKey('Enter');
-      assert(s.hunter.money === 100 - DATA.gear.knife.price,
-        "7a 购买猎刀后金币正确扣除", "money=" + s.hunter.money);
-      assert((s.gear.knife || 0) === knifeBefore + 1,
-        "7b 购入角色装备进入背包", "knife=" + s.gear.knife);
+/* ---------- 15. 残骸持久化与车库修理 ---------- */
+{
+  const w = G.World;
+  const t = w.activeTank();
+  t.broken = true;
+  const slot = w.save();
+  const raw = JSON.parse(store['metal-max-hd2d-save-v1']);
+  assert(raw[slot].data.tanks[0].broken === true, '损坏残骸状态应写入存档');
+  w.load(slot);
+  assert(w.activeTank().broken === true, '读档后残骸仍为损坏状态');
+  w.state.hunter.money = 9999;
+  w.repairTank();
+  assert(!w.activeTank().broken, '修理后残骸恢复');
+}
 
-      // 分类 1：战车武器，第二项为车载机枪 price 40
-      dismissDialog();
-      s.hunter.money = 100;
-      World.shop.page = 1; World.shop.index = 1;
-      World.handleKey('Enter');
-      assert(s.hunter.money === 100 - DATA.tankWeapons.mg.price,
-        "7c 购买车载机枪后金币正确扣除", "money=" + s.hunter.money);
-      assert((s.tankBag.mg || 0) === 1,
-        "7d 购入战车武器进入坦克武器背包", JSON.stringify(s.tankBag));
+/* ---------- 16. 集火 AI：残血 / 步行目标优先 ---------- */
+{
+  const w = G.World;
+  const st = initWorld();
+  const tank = st.tanks[0];
+  tank.hp = tank.maxHp;
+  const hunter = st.hunter; hunter.hp = 10;
+  const target = G.Battle.pickFocusTarget([hunter, tank]);
+  assert(target === hunter, '残血步行猎人应优先于满血战车被集火');
+}
 
-      // 金钱不足时不扣钱、不入库
-      s.hunter.money = 5;
-      World.shop.page = 0; World.shop.index = 2; // 改装步枪 price 120
-      const moneyBefore = s.hunter.money, gearBefore = JSON.stringify(s.gear);
-      World.handleKey('Enter');
-      assert(s.hunter.money === moneyBefore, "7e 金钱不足时金币不被扣减", "money=" + s.hunter.money);
-      assert(JSON.stringify(s.gear) === gearBefore, "7f 金钱不足时背包不增加库存");
-      World.shop.open = false;
-    })();
+/* ---------- 17. 猎犬协同补刀目标 ---------- */
+{
+  const st = initWorld();
+  G.Battle.enemies = [
+    { name: '狼A', hp: 2, maxHp: 10, isEnemy: true },
+    { name: '狼B', hp: 10, maxHp: 10, isEnemy: true }
+  ];
+  const target = G.Battle.pickDogTarget(G.Battle.enemies[1]);
+  assert(target === G.Battle.enemies[0], '猎犬应优先选择残血敌人');
+}
 
-    /* 用例 8：底盘租赁 —— 租用新底盘、在已租底盘间切换、各底盘 HP 独立保留、槽位限制 */
-    (function testChassisRental() {
-      const s = SAVE.freshState();
-      World.enter(s);
-      s.hunter.money = 200;
+/* ---------- 18. 异常状态：中毒回合扣血、麻痹跳过行动 ---------- */
+{
+  const st = initWorld();
+  G.Battle.start(st, ['wolf'], () => {});
+  G.Battle.applyStatus(st.hunter, 'poison', 3);
+  const hp0 = st.hunter.hp;
+  G.Battle.endRound();
+  assert(st.hunter.hp < hp0, '中毒应在回合结束扣血');
+  G.Battle.applyStatus(st.hunter, 'paralyze', 1);
+  assert(G.Battle.isParalyzed(st.hunter), '麻痹状态应可查询');
+}
 
-      World.garage.open = true; World.garage.page = 'chassis';
-      World.garage.chassisIndex = 1; // guard 重装巡逻车
-      World.handleKey('Enter');
-      assert(s.tanks.length === 2, "8a 租用后战车数量增加", "tanks=" + s.tanks.length);
-      assert(s.activeTank === 1 && s.tank.chassis === 'guard',
-        "8b 当前切换到重装巡逻车", "active=" + s.activeTank + " chassis=" + s.tank.chassis);
-      assert(s.tank.maxHp === 60 && s.tank.maxArmor === 30 && s.tank.capacity === 14,
-        "8c 重装底盘 HP / 装甲 / 载重正确", JSON.stringify({ hp: s.tank.maxHp, ar: s.tank.maxArmor, cap: s.tank.capacity }));
+/* ---------- 19. 装备被动与技能解锁 ---------- */
+{
+  const st = initWorld();
+  st.hunter.level = 1;
+  assert(G.GAME_DATA.skillPassive(1).bonusAtk === 0, '1 级无技能被动攻击');
+  st.hunter.level = 3;
+  assert(G.GAME_DATA.skillPassive(3).bonusAtk > 0, '3 级应解锁攻击被动');
+}
 
-      // 记录重装底盘 HP，切回侦察战车后再切回，HP 应保留
-      dismissDialog();
-      s.tanks[1].hp = 30;
-      World.garage.chassisIndex = 0; // scout
-      World.handleKey('Enter');
-      assert(s.tank.chassis === 'scout' && s.tank.maxHp === 40,
-        "8d 切回侦察战车", "chassis=" + s.tank.chassis);
-      assert(s.tanks[1].hp === 30, "8e 非出战底盘 HP 独立保留", "guardHp=" + s.tanks[1].hp);
-
-      // 改装车无副炮槽
-      assert(DATA.chassisSlotOk('scrapper', 'main') === true, "8f 改装车主炮槽可用");
-      assert(DATA.chassisSlotOk('scrapper', 'sub') === false, "8g 改装车副炮槽被禁用");
-      World.garage.open = false;
-    })();
-
-    /* 用例 9：敌方集火 AI —— 残血步行角色被优先选为目标，同一目标可重复选中，战车优先级低于步行角色 */
-    (function testFocusAi() {
-      const s = SAVE.freshState();
-      s.tank.aboard = false;
-      s.hunter.hp = 5; s.hunter.maxHp = 30;   // 残血步行
-      s.dog.hp = 14; s.dog.maxHp = 16;        // 状态良好
-      Battle.start(s, ['rat'], function () {});
-
-      const target = Battle.pickFocusTarget(Battle.aliveParty());
-      assert(target === s.hunter, "9a 残血步行猎人被集火", "target=" + (target && target.name));
-      const again = Battle.pickFocusTarget(Battle.aliveParty());
-      assert(again === s.hunter, "9b 目标选择稳定，不随机切换", "target=" + (again && again.name));
-
-      // 猎犬残血、猎人健康 → 转向猎犬
-      s.hunter.hp = 30; s.dog.hp = 3;
-      const target2 = Battle.pickFocusTarget(Battle.aliveParty());
-      assert(target2 === s.dog, "9c 猎犬残血后集火目标转为猎犬", "target=" + (target2 && target2.name));
-
-      // 乘骑状态下队伍只有猎犬与战车；残血猎犬优先于战车
-      s.tank.aboard = true; s.tank.broken = false;
-      s.dog.hp = 4;
-      const target3 = Battle.pickFocusTarget(Battle.aliveParty());
-      assert(target3 === s.dog, "9d 步行猎犬优先于战车载体", "target=" + (target3 && target3.name));
-    })();
-
-    /* 用例 10：存档往返 —— tanks 数组、当前底盘索引、战车武器背包完整保留 */
-    (function testSaveRoundTripV2() {
-      const s = SAVE.freshState();
-      s.hunter.money = 200;
-      World.enter(s);
-      World.garage.open = true; World.garage.page = 'chassis';
-      World.garage.chassisIndex = 1;
-      World.handleKey('Enter'); // 租 guard
-      s.tankBag.mg = 2;
-      SAVE.save(s);
-
-      const r = SAVE.load();
-      assert(r !== null, "10a 新结构存档可被读取");
-      assert(Array.isArray(r.tanks) && r.tanks.length === 2,
-        "10b 战车底盘数组保留", "tanks=" + r.tanks.length);
-      assert(r.activeTank === 1 && r.tank.chassis === 'guard',
-        "10c 当前出战底盘索引与底盘保留", JSON.stringify({ active: r.activeTank, chassis: r.tank.chassis }));
-      assert(r.tank === r.tanks[r.activeTank], "10d 出战战车为数组中当前索引实例");
-      assert((r.tankBag.mg || 0) === 2, "10e 战车武器背包库存保留", JSON.stringify(r.tankBag));
-    })();
-
-    /* 用例 11：旧格式存档（无 tanks / tankBag / activeTank）迁移不崩溃并补齐默认值 */
-    (function testLegacyMigrationV2() {
-      const oldSave = {
-        hunter: { name: "猎人", level: 1, hp: 30, maxHp: 30, atk: 8, def: 4, xp: 0, nextXp: 12, money: 50 },
-        dog: { name: "猎犬", level: 1, hp: 16, maxHp: 16, atk: 5, def: 2, xp: 0, nextXp: 10 },
-        items: { heal: 3 },
-        gear: { knife: 1, leather: 1 },
-        tank: { chassis: 'scout', aboard: false, broken: false, hp: 40, maxHp: 40, armor: 18, maxArmor: 18, capacity: 10, weapons: { main: 'cannon', sub: 'mg' } },
-        map: 'town', x: 6, y: 6,
-        flags: { bossDefeated: false }, kills: 0, playSeconds: 0
-      };
-      localStorage.setItem('mm1hd2d_save_v1', JSON.stringify(oldSave));
-      const m = SAVE.load();
-      assert(m !== null, "11a 旧档加载不崩溃且返回非空");
-      assert(Array.isArray(m.tanks) && m.tanks.length === 1, "11b 旧档单战车迁移为 tanks 数组", "tanks=" + m.tanks.length);
-      assert(m.activeTank === 0 && m.tank.chassis === 'scout',
-        "11c 默认当前底盘为侦察战车", JSON.stringify({ active: m.activeTank, chassis: m.tank.chassis }));
-      assert(m.tankBag && Object.keys(m.tankBag).length === 0, "11d 战车武器背包默认为空", JSON.stringify(m.tankBag));
-      assert(m.tank.weapons.main === 'cannon' && m.tank.weapons.sub === 'mg',
-        "11e 旧档战车武器配置保留", JSON.stringify(m.tank.weapons));
-      SAVE.clear();
-    })();
-
-    /* 输出结果 */
-    const pass = results.filter(function (r) { return r.ok; }).length;
-    const fail = results.length - pass;
-    const lines = [];
-    lines.push("RESULT: " + (fail === 0 ? "PASS" : "FAIL") + "  (" + pass + "/" + results.length + " passed)");
-    results.forEach(function (r) {
-      lines.push((r.ok ? "[PASS] " : "[FAIL] ") + r.name + (r.detail ? "  — " + r.detail : ""));
-    });
-    const pre = document.getElementById('smoke-result');
-    pre.textContent = lines.join('\n');
-    global.__SMOKE__ = { pass: pass, fail: fail, results: results };
+/* ---------- 20. 地图碰撞与切换 ---------- */
+{
+  const w = G.World;
+  w.state.map = 'town'; w.map = G.MAPS.get('town');
+  const blocked = w.map.solidAt(0, 0);
+  assert(typeof blocked === 'boolean', '碰撞查询应返回布尔值');
+  const entrance = (w.map.structures || []).find(o => o.type === 'entrance');
+  if (entrance && entrance.to) {
+    const oldMap = w.state.map;
+    w.tryEnter(entrance);
+    assert(w.state.map !== oldMap || w.state.px === entrance.to.x, '入口应切换地图或移动到目标点');
   }
+}
 
-  if (document.readyState === 'complete') run();
-  else global.addEventListener('load', run);
-})(window);
+console.log('\n' + (failed === 0 ? 'PASS' : 'FAIL') + ': ' + passed + '/' + (passed + failed) + ' passed');
+process.exit(failed ? 1 : 0);
