@@ -90,6 +90,10 @@
     "..DD....DD..",
     "..OO....OO.."
   ];
+  /* 猎犬行走第二帧：左前腿抬起 1px（靴面上提、原靴位露出地面），与静止帧交替 */
+  const dogStepRows = dogRows.slice();
+  dogStepRows[6] = "..DO....DD..";
+  dogStepRows[7] = "...D....OO..";
 
   /* ---------- 战车：24×16 基准 + 1px 描边 => 26×18 ----------
    * 三种底盘独立像素：统一“上方偏左”主光源，装甲板亮/中/暗三阶 + 分缝铆钉，
@@ -173,7 +177,7 @@
     "..FFDDDDDDDDDDDDDDFF....",
     "..TTTTTTTTTTTTTTTTTT....",
     "..TWWTWWTWWTWWTWWTW.....",
-    "..TWVTWVTWVTWVTWVTV.....",
+    "..TWVTWVTWVTWVTWTV.....",
     "..TRRRRRRRRRRRRRRRRT....",
     "..TTTTTTTTTTTTTTTTTT....",
     "..TDDDDDDDDDDDDDDDDT...."
@@ -190,7 +194,7 @@
         "BBEBBBBBBEBB.",
         ".BBBBBBBBBBB.",
         "..BDDDDDDDB..",
-        "...B.B.B.B...",
+        "...B.B.B...",
         "...D.D.D.D..."
       ]
     },
@@ -280,8 +284,8 @@
         "..MM..........GGGGGGG...",
         ".DABBBBBBBDGGGGGGGGGGG..",
         ".DABBBBBBBBDDBBBBBBBBBBD",
-        ".DABBBBBBBBBBBBBBBeED...",
-        ".DABBBBBBBBBBBBBBBeED...",
+        ".DABBBBBBBBBBBBBBBBeED...",
+        ".DABBBBBBBBBBBBBBBBeED...",
         ".DABBBBBBBBBBBBBBBBBBD..",
         ".DBwBBBBBBBBBBBBwBBBBBD.",
         ".DBBBBBBRRBBBBBBBBBBBD..",
@@ -305,6 +309,7 @@
     hunterStepRows[13] = ".......OOO..";
     cache.hunter_step = withOutline(makeSprite(hunterStepRows, hunterPal), OUTLINE);
     cache.dog = withOutline(makeSprite(dogRows, dogPal), OUTLINE);
+    cache.dog_step = withOutline(makeSprite(dogStepRows, dogPal), OUTLINE);
     cache.tank = withOutline(makeSprite(tankScoutRows, tankScoutPal), OUTLINE);
     cache.tank_scout = cache.tank;
     cache.tank_guard = withOutline(makeSprite(tankGuardRows, tankGuardPal), OUTLINE);
@@ -329,12 +334,37 @@
     ctx.restore();
   }
 
+  /* 受击剪影着色：按精灵自身 alpha 生成单色（默认白）离屏画布并缓存。
+   * 替代按包围盒填充矩形的旧做法，闪光严格贴合像素轮廓；
+   * 每个精灵 × 每种颜色只生成一次，运行时仅多一次 drawImage。 */
+  const tintCache = new WeakMap();
+  function tint(sprite, color) {
+    if (typeof sprite === 'string') sprite = cache[sprite];
+    if (!sprite) return null;
+    color = color || '#ffffff';
+    let byColor = tintCache.get(sprite);
+    if (!byColor) { byColor = new Map(); tintCache.set(sprite, byColor); }
+    let out = byColor.get(color);
+    if (out) return out;
+    out = document.createElement('canvas');
+    out.width = sprite.width;
+    out.height = sprite.height;
+    const g = out.getContext('2d');
+    g.drawImage(sprite, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, out.width, out.height);
+    byColor.set(color, out);
+    return out;
+  }
+
   global.SPRITES = {
     init: build,
     get: function (name) { return cache[name] || null; },
     /* 按底盘取战车精灵：未知底盘回落到默认 scout */
     forTank: function (chassis) { return cache['tank_' + chassis] || cache.tank; },
     draw: draw,
+    tint: tint,
     outline: OUTLINE
   };
 })(window);
